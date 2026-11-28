@@ -157,7 +157,7 @@ function stop() {
   loadingTask?.destroy().catch(() => {});
   viewer = loadingTask = pdf = null;
 }
-async function open() {
+async function open(startPage = 1) {
   stop();
   const current = ticket;
   error.value = ''; ready.value = modified.value = pdfCanUndo.value = saving.value = false; loading.value = true; lastEdited = 'pdf';
@@ -172,7 +172,7 @@ async function open() {
     maxCanvasDim: 4096, abortSignal: session.signal,
   });
   linkService.setViewer(viewer);
-  eventBus.on('pagesinit', () => { fit(); });
+  eventBus.on('pagesinit', () => { viewer.currentPageNumber = Math.min(Math.max(1, startPage), viewer.pagesCount); fit(); });
   eventBus.on('pagechanging', ({ pageNumber: number }) => { pageNumber.value = number; });
   eventBus.on('pagerendered', ({ error: renderError }) => {
     if (current !== ticket) return;
@@ -210,7 +210,7 @@ async function open() {
   }
 }
 onMounted(open);
-watch(() => props.file, () => { if (container.value) open(); });
+watch(() => props.file, () => { if (container.value) open(viewer?.currentPageNumber || 1); });
 onBeforeUnmount(stop);
 defineExpose({ chooseImage, addText, save, fit, undo });
 </script>

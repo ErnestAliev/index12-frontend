@@ -163,7 +163,7 @@ onBeforeUnmount(() => { active = false; clearTimeout(timer); window.removeEventL
 defineExpose({ close });
 </script>
 <template>
-  <TeamMediaPreview v-if="media.preview.value" :media="media.preview.value" @close="media.closePreview" @retry="media.retryPreview" />
+  <TeamMediaPreview v-if="media.preview.value" :media="media.preview.value" :allow-pdf-attachment="isChat && media.preview.value.canEditContent === true" @close="media.closePreview" @retry="media.retryPreview" />
   <div class="task-dialog-backdrop" :style="viewport" @click.self="close">
     <section ref="panel" class="task-popover" :data-keyboard="keyboardNavigation" role="dialog" aria-modal="true" aria-label="Карточка задачи" tabindex="-1" @keydown="keyboard">
       <header><span class="task-state" :data-status="currentStatus"><i></i>{{ statusLabels[currentStatus] }}</span><div class="popover-tools"><span v-if="busy" class="save-state" role="status">Сохранение…</span><span v-else-if="saved" class="save-state" role="status">Сохранено</span><button v-if="id" type="button" class="ui-icon-button" aria-label="Удалить задачу" title="Удалить задачу" :disabled="busy" @click="remove"><UiIcon name="trash" /></button><button type="button" class="ui-icon-button" aria-label="Закрыть карточку задачи" @click="close"><UiIcon name="close" /></button></div></header>

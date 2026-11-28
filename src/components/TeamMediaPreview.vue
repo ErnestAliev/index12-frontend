@@ -13,45 +13,64 @@ const props = defineProps({
   attachmentBusy: Boolean,
   attachmentError: String,
 });
-const emit = defineEmits(['close', 'retry', 'attach-pdf']);
+const emit = defineEmits(['close', 'retry']);
 const sharing = ref(false), actionError = ref(''), actions = ref(null), editedFile = ref(null);
 const pdfView = ref(null), pdfState = ref({ ready: false, modified: false, saving: false, canUndo: false, placing: false, imageBusy: false });
-const exported = ref(false);
+const persisting = ref(false), persisted = ref(false);
+let saveRequest = null;
+const canEditPdf = computed(() => props.allowPdfAttachment && props.media.canEditContent === true && typeof props.media.savePdf === 'function');
 const exportFile = computed(() => editedFile.value || props.media.file);
-const pendingPdf = computed(() => pdfState.value.modified || pdfState.value.saving || pdfState.value.placing || pdfState.value.imageBusy);
+const pendingPdf = computed(() => pdfState.value.modified || pdfState.value.saving || pdfState.value.placing || pdfState.value.imageBusy || persisting.value);
 const shareAvailable = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 const shareSupported = computed(() => canShareDeviceFile(exportFile.value));
 let active = true;
 onBeforeUnmount(() => { active = false; });
-watch(() => props.media.file, () => { actionError.value = ''; editedFile.value = null; exported.value = false; });
+watch(() => props.media.file, () => { if (!persisting.value) { actionError.value = ''; editedFile.value = null; saveRequest = null; persisted.value = false; } });
+watch(() => pdfState.value.modified, value => { if (value) persisted.value = false; });
 async function save() {
   if (!exportFile.value || sharing.value || pendingPdf.value || props.attachmentBusy) return;
   actionError.value = ''; sharing.value = true;
-  try { await saveDeviceFile(exportFile.value, actions.value); if (editedFile.value) exported.value = true; }
+  try { await saveDeviceFile(exportFile.value, actions.value); }
   catch (e) { if (active && e.name !== 'AbortError') actionError.value = e.message || 'Не удалось сохранить файл. Попробуйте ещё раз.'; }
   finally { if (active) sharing.value = false; }
 }
 async function share() {
   if (!exportFile.value || sharing.value || pendingPdf.value || props.attachmentBusy) return;
   actionError.value = ''; sharing.value = true;
-  try { await shareDeviceFile(exportFile.value); if (editedFile.value) exported.value = true; }
+  try { await shareDeviceFile(exportFile.value); }
   catch (e) { if (active && e.name !== 'AbortError') actionError.value = e.name === 'NotAllowedError' ? 'Не удалось открыть отправку файла. Нажмите «Поделиться» ещё раз или скачайте файл.' : e.message || 'Не удалось передать файл'; }
   finally { if (active) sharing.value = false; }
 }
 function close() {
-  if (pdfState.value.imageBusy || pdfState.value.saving) return;
-  if (pdfState.value.modified && !confirm('Закрыть PDF без сохранения изменений?')) return;
-  if (!pdfState.value.modified && editedFile.value && !exported.value && !confirm('Подписанный PDF ещё не отправлен. Закрыть просмотр?')) return;
+  if (persisting.value || pdfState.value.imageBusy || pdfState.value.saving) return;
+  if ((pdfState.value.modified || editedFile.value) && !confirm('Изменения PDF ещё не сохранены. Закрыть без сохранения?')) return;
   emit('close');
 }
-function prepared(file) { editedFile.value = file; exported.value = false; }
+async function persistPrepared() {
+  if (persisting.value || !editedFile.value || !saveRequest || !canEditPdf.value) return;
+  persisting.value = true; actionError.value = '';
+  try {
+    await props.media.savePdf(editedFile.value, saveRequest);
+    if (active) { editedFile.value = null; saveRequest = null; persisted.value = true; }
+  } catch (error) { if (active) actionError.value = error.response?.data?.message || error.message || 'Не удалось сохранить PDF. Нажмите «Сохранить PDF» ещё раз.'; }
+  finally { if (active) persisting.value = false; }
+}
+async function prepared(file) {
+  editedFile.value = file;
+  saveRequest = { editId: crypto.randomUUID(), expectedVersion: props.media.contentVersion || 0 };
+  await persistPrepared();
+}
+function savePdf() {
+  if (pdfState.value.modified) pdfView.value.save();
+  else void persistPrepared();
+}
 </script>
 <template>
-  <TeamChatDialog class="media-preview-dialog" :class="{'document-preview-dialog':!!documentFormat(media), 'pdf-preview-dialog':media.mimeType === 'application/pdf', 'editable-pdf':allowPdfAttachment && media.mimeType === 'application/pdf'}" :expanded="media.mimeType === 'application/pdf'" :title="media.name" :busy="sharing || pdfState.saving || pdfState.imageBusy || attachmentBusy" @close="close">
+  <TeamChatDialog class="media-preview-dialog" :class="{'document-preview-dialog':!!documentFormat(media), 'pdf-preview-dialog':media.mimeType === 'application/pdf', 'editable-pdf':canEditPdf && media.mimeType === 'application/pdf'}" :expanded="media.mimeType === 'application/pdf'" :title="media.name" :busy="sharing || persisting || pdfState.saving || pdfState.imageBusy || attachmentBusy" @close="close">
     <template #header-actions>
       <template v-if="media.mimeType === 'application/pdf' && pdfState.ready">
-        <button v-if="pdfState.canUndo" class="media-header-action" type="button" aria-label="Отменить действие в PDF" title="Отменить действие" :disabled="sharing || pdfState.saving || attachmentBusy" @click="pdfView.undo()"><UiIcon name="undo" /></button>
-        <button class="media-header-action" type="button" aria-label="Вписать страницу целиком" title="Вписать страницу целиком" :disabled="sharing || pdfState.saving || attachmentBusy" @click="pdfView.fit()"><UiIcon name="maximize" /></button>
+        <button v-if="pdfState.canUndo" class="media-header-action" type="button" aria-label="Отменить действие в PDF" title="Отменить действие" :disabled="sharing || persisting || pdfState.saving || attachmentBusy" @click="pdfView.undo()"><UiIcon name="undo" /></button>
+        <button class="media-header-action" type="button" aria-label="Вписать страницу целиком" title="Вписать страницу целиком" :disabled="sharing || persisting || pdfState.saving || attachmentBusy" @click="pdfView.fit()"><UiIcon name="maximize" /></button>
       </template>
     </template>
     <div v-if="!media.url" class="media-state" :role="media.error ? 'alert' : 'status'">
@@ -59,7 +78,7 @@ function prepared(file) { editedFile.value = file; exported.value = false; }
       <button v-if="media.error" type="button" @click="emit('retry')">Повторить</button>
     </div>
     <TeamZoomableImage v-if="media.url && media.mimeType.startsWith('image/')" :src="media.url" :alt="media.name" />
-    <TeamPdfPreview v-else-if="media.url && media.file && media.mimeType === 'application/pdf'" ref="pdfView" :file="media.file" :editable="allowPdfAttachment && !attachmentBusy" :inert="attachmentBusy" @state="pdfState = $event" @saved="prepared" />
+    <TeamPdfPreview v-else-if="media.url && media.file && media.mimeType === 'application/pdf'" ref="pdfView" :file="media.file" :editable="canEditPdf && !attachmentBusy" :inert="attachmentBusy || persisting" @state="pdfState = $event" @saved="prepared" />
     <div v-else-if="media.url && media.mimeType.startsWith('video/')" class="media-player"><video :src="media.url" :aria-label="media.name" controls playsinline preload="metadata" /></div>
     <div v-else-if="media.url && media.mimeType.startsWith('audio/')" class="media-player"><audio :src="media.url" :aria-label="media.name" controls preload="metadata" /></div>
     <TeamDocumentPreview v-else-if="media.url && media.file && documentFormat(media)" :file="media.file" :name="media.name" class="expanded-document-preview"/>
@@ -68,11 +87,10 @@ function prepared(file) { editedFile.value = file; exported.value = false; }
     <footer ref="actions" class="media-actions" :inert="pdfState.placing || pdfState.imageBusy" :class="{ 'pdf-placing-actions': pdfState.placing || pdfState.imageBusy }">
       <button type="button" :disabled="!exportFile || sharing || pendingPdf || attachmentBusy" :title="pendingPdf ? 'Нажмите «Готово», чтобы сохранить изменения PDF' : 'Скачать'" @click="save"><UiIcon name="download" /><span class="media-action-label">Скачать</span></button>
       <button v-if="shareAvailable" type="button" :disabled="!shareSupported || sharing || pendingPdf || attachmentBusy" :title="pendingPdf ? 'Нажмите «Готово», чтобы сохранить изменения PDF' : exportFile && !shareSupported ? 'Браузер не поддерживает передачу этого файла' : 'Поделиться'" @click="share"><UiIcon name="share" /><span class="media-action-label">{{ sharing ? 'Отправка…' : 'Поделиться' }}</span></button>
-      <template v-if="allowPdfAttachment && media.mimeType === 'application/pdf'">
-        <button type="button" title="Добавить текстовый блок" aria-label="Добавить текстовый блок в PDF" :disabled="sharing || attachmentBusy || !pdfState.ready || pdfState.saving" @click="pdfView.addText()"><UiIcon name="text" /><span class="media-action-label">Текст</span></button>
-        <button type="button" title="Добавить изображение" aria-label="Добавить изображение в PDF" :disabled="sharing || attachmentBusy || !pdfState.ready || pdfState.saving" @click="pdfView.chooseImage()"><UiIcon name="plus" /><span class="media-action-label">Изображение</span></button>
-        <button v-if="editedFile && !pdfState.modified" type="button" title="Прикрепить готовый PDF в чат" :disabled="sharing || attachmentBusy || pdfState.saving" @click="emit('attach-pdf', editedFile)"><UiIcon name="attach" /><span class="media-action-label">В чат</span></button>
-        <button v-else type="button" :class="{ 'pdf-ready-action':pdfState.modified }" title="Сохранить изменения PDF" :disabled="!pdfState.modified || sharing || attachmentBusy || pdfState.saving" @click="pdfView.save()"><UiIcon :name="pdfState.saving ? 'clock' : 'check'" /><span class="media-action-label">{{ pdfState.saving ? 'Сохранение…' : 'Сохранить PDF' }}</span></button>
+      <template v-if="canEditPdf && media.mimeType === 'application/pdf'">
+        <button type="button" title="Добавить текстовый блок" aria-label="Добавить текстовый блок в PDF" :disabled="sharing || persisting || attachmentBusy || !pdfState.ready || pdfState.saving" @click="pdfView.addText()"><UiIcon name="text" /><span class="media-action-label">Текст</span></button>
+        <button type="button" title="Добавить изображение" aria-label="Добавить изображение в PDF" :disabled="sharing || persisting || attachmentBusy || !pdfState.ready || pdfState.saving" @click="pdfView.chooseImage()"><UiIcon name="plus" /><span class="media-action-label">Изображение</span></button>
+        <button type="button" :class="{ 'pdf-ready-action':pdfState.modified || editedFile }" title="Сохранить изменения в исходный файл" :disabled="(!pdfState.modified && !editedFile) || sharing || attachmentBusy || persisting || pdfState.saving" @click="savePdf"><UiIcon :name="persisting || pdfState.saving ? 'clock' : 'check'" /><span class="media-action-label">{{ persisting || pdfState.saving ? 'Сохранение…' : persisted && !pdfState.modified ? 'Сохранено' : 'Сохранить PDF' }}</span></button>
       </template>
     </footer>
   </TeamChatDialog>

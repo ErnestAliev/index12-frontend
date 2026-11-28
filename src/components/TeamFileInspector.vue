@@ -75,6 +75,11 @@ async function share() {
     if (error.name !== "AbortError") actionError.value = teamError(error);
   } finally { deviceActionBusy.value = false; }
 }
+async function openExpanded() {
+  const id = props.file.fileId;
+  await retryPreview();
+  if (props.file.fileId === id && preview.value?.url) expanded.value = true;
+}
 </script>
 <template>
   <aside class="file-inspector" :class="{ 'has-back':!!backLabel }" aria-label="Сведения о файле">
@@ -141,7 +146,7 @@ async function share() {
         ><button
           type="button"
           :disabled="!preview?.url"
-          @click="expanded = true"
+          @click="openExpanded"
         >
           <UiIcon name="maximize" />Открыть</button
         ><button v-if="sharable" type="button" :disabled="deviceActionBusy" @click="share">
@@ -217,6 +222,7 @@ async function share() {
     <TeamMediaPreview
       v-if="expanded && preview"
       :media="preview"
+      :allow-pdf-attachment="preview.canEditContent === true"
       @close="expanded = false"
       @retry="retryPreview"
     />

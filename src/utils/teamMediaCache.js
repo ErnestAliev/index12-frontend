@@ -1,4 +1,4 @@
-// Immutable file IDs; cached bytes are isolated by workspace and identity.
+// File revisions are isolated by workspace, identity and content version.
 const LIMIT = 100 * 1024 * 1024,
   MEMORY_LIMIT = 25 * 1024 * 1024,
   AGE = 30 * 86400000;
@@ -6,7 +6,7 @@ const memory = new Map(),
   pending = new Map();
 let database,
   writes = Promise.resolve();
-const keyFor = (scope, file) => JSON.stringify([scope, file.fileId]);
+const keyFor = (scope, file) => JSON.stringify([scope, file.fileId, file.contentVersion || 0]);
 const request = (req) =>
   new Promise((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
