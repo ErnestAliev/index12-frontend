@@ -136,10 +136,10 @@ async function save() {
     container.value.focus({ preventScroll: true });
     const bytes = await marks.save(() => pdf.annotationStorage.size ? pdf.saveDocument() : pdf.getData());
     if (current !== ticket) return;
-    modified.value = false;
     viewer.annotationEditorMode = { mode: AnnotationEditorType.NONE };
     const name = props.file.name.replace(/\.pdf$/i, '').replace(/(?: — подписан)+$/u, '') + ' — подписан.pdf';
     emit('saved', new File([bytes], name, { type: 'application/pdf' }));
+    modified.value = false;
   } catch { if (current === ticket) error.value = 'Не удалось сохранить PDF. Изменения остаются открытыми; попробуйте ещё раз.'; }
   finally { if (current === ticket) saving.value = false; }
 }

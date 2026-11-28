@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { AnnotationEditorType } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useTeamChatStore } from '@/stores/teamChatStore';
 import { pdfMarkBitmap, pdfMarkGeometry, preparePdfMark } from '@/utils/pdfMarks';
@@ -60,8 +60,29 @@ export function usePdfMarks({ pages, getViewer, getPdf, editable, changed, faile
   function endPress() {
     clearTimeout(holdTimer); holdTimer = null;
     const previous = press; press = null;
-    if (previous?.element?.hasPointerCapture?.(previous.id)) previous.element.releasePointerCapture(previous.id);
+    try {
+      if (previous?.element?.hasPointerCapture?.(previous.id)) previous.element.releasePointerCapture(previous.id);
+    } catch { /* Safari may already have cancelled or detached this pointer. */ }
   }
+  function releaseAfterPointer(event) {
+    const current = press;
+    if (!current || current.id !== event.pointerId) return;
+    queueMicrotask(() => { if (press === current) endPress(); });
+  }
+  function visibilityChanged() { if (document.visibilityState === 'hidden') endPress(); }
+  onMounted(() => {
+    window.addEventListener('pointerup', releaseAfterPointer, true);
+    window.addEventListener('pointercancel', releaseAfterPointer, true);
+    window.addEventListener('blur', endPress);
+    document.addEventListener('visibilitychange', visibilityChanged);
+  });
+  onBeforeUnmount(() => {
+    window.removeEventListener('pointerup', releaseAfterPointer, true);
+    window.removeEventListener('pointercancel', releaseAfterPointer, true);
+    window.removeEventListener('blur', endPress);
+    document.removeEventListener('visibilitychange', visibilityChanged);
+    endPress();
+  });
   function finish() {
     rememberSize(); endPress();
     const viewer = getViewer();

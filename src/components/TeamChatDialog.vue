@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount, nextTick } from "vue";
 import UiIcon from "./UiIcon.vue";
 import { useInputModality } from "@/composables/useInputModality";
 const keyboardNavigation = useInputModality();
-const props = defineProps({ title: String, busy: Boolean, bare: Boolean, dismissOutside: Boolean, expanded: Boolean });
+const props = defineProps({ title: String, busy: Boolean, closeWhileBusy: Boolean, bare: Boolean, dismissOutside: Boolean, expanded: Boolean });
 const emit = defineEmits(["close"]),
   dialog = ref(null),
   bounds = ref({});
@@ -13,7 +13,7 @@ function outside(event) {
   return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
 }
 function pointerDown(event) { outsideStarted = props.dismissOutside && event.target === dialog.value && outside(event); }
-function click(event) { if (outsideStarted && outside(event) && !props.busy) emit('close'); outsideStarted = false; }
+function click(event) { if (outsideStarted && outside(event) && (!props.busy || props.closeWhileBusy)) emit('close'); outsideStarted = false; }
 function resize() {
   const v = window.visualViewport;
   const style = getComputedStyle(document.documentElement),
@@ -63,14 +63,14 @@ onBeforeUnmount(() => {
     @pointerdown="pointerDown"
     @click="click"
     @keydown.stop
-    @cancel.prevent="!busy && emit('close')"
+    @cancel.prevent="(!busy || closeWhileBusy) && emit('close')"
   >
     <header v-if="!bare">
       <strong>{{ title }}</strong>
       <slot name="header-actions" />
       <button
         type="button"
-        :disabled="busy"
+        :disabled="busy && !closeWhileBusy"
         :aria-label="`Закрыть ${title.toLowerCase()}`"
         @click="emit('close')"
       >

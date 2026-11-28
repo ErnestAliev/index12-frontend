@@ -17,6 +17,7 @@ const emit = defineEmits(['close', 'retry']);
 const sharing = ref(false), actionError = ref(''), actions = ref(null), editedFile = ref(null);
 const pdfView = ref(null), pdfState = ref({ ready: false, modified: false, saving: false, canUndo: false, placing: false, imageBusy: false });
 const persisting = ref(false), persisted = ref(false);
+const closeRequested = ref(false);
 let saveRequest = null;
 const canEditPdf = computed(() => props.allowPdfAttachment && props.media.canEditContent === true && typeof props.media.savePdf === 'function');
 const exportFile = computed(() => editedFile.value || props.media.file);
@@ -42,10 +43,24 @@ async function share() {
   finally { if (active) sharing.value = false; }
 }
 function close() {
-  if (persisting.value || pdfState.value.imageBusy || pdfState.value.saving) return;
+  if (persisting.value || pdfState.value.saving) {
+    if (closeRequested.value) closeNow();
+    else closeRequested.value = true;
+    return;
+  }
   if ((pdfState.value.modified || editedFile.value) && !confirm('Изменения PDF ещё не сохранены. Закрыть без сохранения?')) return;
   emit('close');
 }
+function closeNow() {
+  if (!confirm('Сохранение PDF ещё не подтверждено. Закрыть просмотр сейчас? Изменения могут не сохраниться.')) return;
+  closeRequested.value = false;
+  emit('close');
+}
+watch([closeRequested, persisting, () => pdfState.value.saving], () => {
+  if (!closeRequested.value || persisting.value || pdfState.value.saving) return;
+  closeRequested.value = false;
+  if (!pdfState.value.modified && !editedFile.value) emit('close');
+});
 async function persistPrepared() {
   if (persisting.value || !editedFile.value || !saveRequest || !canEditPdf.value) return;
   persisting.value = true; actionError.value = '';
@@ -66,7 +81,7 @@ function savePdf() {
 }
 </script>
 <template>
-  <TeamChatDialog class="media-preview-dialog" :class="{'document-preview-dialog':!!documentFormat(media), 'pdf-preview-dialog':media.mimeType === 'application/pdf', 'editable-pdf':canEditPdf && media.mimeType === 'application/pdf'}" :expanded="media.mimeType === 'application/pdf'" :title="media.name" :busy="sharing || persisting || pdfState.saving || pdfState.imageBusy || attachmentBusy" @close="close">
+  <TeamChatDialog class="media-preview-dialog" :class="{'document-preview-dialog':!!documentFormat(media), 'pdf-preview-dialog':media.mimeType === 'application/pdf', 'editable-pdf':canEditPdf && media.mimeType === 'application/pdf'}" :expanded="media.mimeType === 'application/pdf'" :title="media.name" :busy="sharing || persisting || pdfState.saving || pdfState.imageBusy || attachmentBusy" :close-while-busy="media.mimeType === 'application/pdf'" @close="close">
     <template #header-actions>
       <template v-if="media.mimeType === 'application/pdf' && pdfState.ready">
         <button v-if="pdfState.canUndo" class="media-header-action" type="button" aria-label="Отменить действие в PDF" title="Отменить действие" :disabled="sharing || persisting || pdfState.saving || attachmentBusy" @click="pdfView.undo()"><UiIcon name="undo" /></button>
@@ -84,6 +99,7 @@ function savePdf() {
     <TeamDocumentPreview v-else-if="media.url && media.file && documentFormat(media)" :file="media.file" :name="media.name" class="expanded-document-preview"/>
     <div v-else-if="media.url" class="media-state"><UiIcon name="attach" /><span>{{ media.name }}</span><small v-if="media.size">{{ Math.max(1, Math.ceil(media.size / 1024)) }} КБ</small></div>
     <p v-if="actionError || attachmentError" class="media-action-error" role="alert">{{ actionError || attachmentError }}</p>
+    <div v-if="closeRequested" class="media-save-status"><span role="status">Сохраняем PDF. После сохранения просмотр закроется автоматически.</span><button type="button" @click="closeNow">Закрыть сейчас</button></div>
     <footer ref="actions" class="media-actions" :inert="pdfState.placing || pdfState.imageBusy" :class="{ 'pdf-placing-actions': pdfState.placing || pdfState.imageBusy }">
       <button type="button" :disabled="!exportFile || sharing || pendingPdf || attachmentBusy" :title="pendingPdf ? 'Нажмите «Готово», чтобы сохранить изменения PDF' : 'Скачать'" @click="save"><UiIcon name="download" /><span class="media-action-label">Скачать</span></button>
       <button v-if="shareAvailable" type="button" :disabled="!shareSupported || sharing || pendingPdf || attachmentBusy" :title="pendingPdf ? 'Нажмите «Готово», чтобы сохранить изменения PDF' : exportFile && !shareSupported ? 'Браузер не поддерживает передачу этого файла' : 'Поделиться'" @click="share"><UiIcon name="share" /><span class="media-action-label">{{ sharing ? 'Отправка…' : 'Поделиться' }}</span></button>
@@ -115,6 +131,8 @@ function savePdf() {
 .media-actions button:disabled { opacity: .45; cursor: default; }
 .media-actions button:focus-visible { outline: 2px solid var(--codex-pane-focus,var(--color-primary)); outline-offset: -2px; }
 .media-action-error { flex: none; margin: 0; padding: 6px 12px; color: var(--codex-pane-danger,var(--color-danger)); font-size: 12px; line-height: 18px; }
+.media-save-status { display: flex; align-items: center; flex: none; gap: 8px; margin: 0; padding: 6px 12px; color: var(--codex-pane-muted,var(--color-text-soft)); font-size: 12px; line-height: 18px; }
+.media-save-status button { flex: none; min-height: 44px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--codex-pane-text,var(--color-text)); font: inherit; cursor: pointer; }
 .media-preview-dialog :deep(header > strong) { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .media-preview-dialog :deep(header > button) { flex: none; }
 .media-preview-dialog .media-header-action { display: grid; place-items: center; box-sizing: border-box; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
