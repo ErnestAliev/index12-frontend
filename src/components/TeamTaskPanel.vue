@@ -32,6 +32,8 @@ import TeamTaskProjectPicker from './TeamTaskProjectPicker.vue';
 import TeamTaskFilters from './TeamTaskFilters.vue';
 import { useTaskContextMenu } from "@/composables/useTaskContextMenu";
 import { useChatTransfer } from '@/composables/useChatTransfer';
+import { useTeamSlash } from '@/composables/useTeamSlash';
+import TeamSlashMenu from './TeamSlashMenu.vue';
 import { taskInvoiceCommands, splitTaskInvoiceCommand, setTaskInvoiceCommand } from '@/utils/taskInvoiceCommands';
 const props = defineProps({
   threadActive: {type:Boolean,default:true},
@@ -217,6 +219,16 @@ const voice = useChatDictation({
   },
   onError: (value) => (error.value = value),
 });
+const slash = useTeamSlash({
+  field: () => field.value,
+  text: () => descriptionBody.value,
+  setText: value => { descriptionBody.value = value; },
+  enabled: () => props.creating && step.value === 'what' && !busy.value && !uploading.value && !voice.recording.value,
+});
+watch(() => props.creating && step.value === 'what', () => slash.close());
+function descriptionKeys(event) {
+  if (!slash.keydown(event)) deleteInvoiceCommand(event);
+}
 function go(value) {
   voice.stop();
   step.value = value;
@@ -801,7 +813,12 @@ onBeforeUnmount(() => {
             :aria-describedby="invoiceCommand ? `task-command-${draft.id}` : undefined"
             :maxlength="10000 - (invoiceCommand?.prefix.length || 0)"
             :style="{ textIndent: invoiceCommand ? `${(invoiceChipWidth + 6) / .875}px` : undefined }"
-            @keydown="deleteInvoiceCommand"
+            @input="slash.update"
+            @keyup="slash.update"
+            @click="slash.update"
+            @keydown="descriptionKeys"
+            @compositionstart="slash.close()"
+            @compositionend="slash.update"
             @beforeinput="deleteInvoiceCommand"
             @scroll="descriptionScrollTop = $event.target.scrollTop"
           />
@@ -829,6 +846,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        <TeamSlashMenu v-if="step === 'what'" :slash="slash" embedded label="Вставить в задачу" />
         <div class="draft-summary">
           <div v-if="step === 'what'"><button type="button" @click="go('project')">Проект: {{ projectName }}</button></div>
           <div v-if="draft.assigneeIds.length" class="draft-recipients"><span>Кому:</span><template v-for="(person, index) in selectedPeople" :key="person.id"><span v-if="index" aria-hidden="true">,</span><button type="button" class="draft-recipient" :aria-label="`Убрать ответственного ${person.name}`" :title="`Убрать ${person.label}`" :disabled="busy || uploading" @click="removeRecipient(person.id)">{{ person.label }}</button></template><button class="task-draft-add" type="button" aria-label="Добавить ответственного" :disabled="busy || uploading" @click="addRecipient"><UiIcon name="plus" /></button></div>
@@ -886,7 +904,7 @@ onBeforeUnmount(() => {
               <span class="task-meta-group task-meta-when"><span class="task-meta-label">Когда:</span><button class="task-due task-meta-link" :aria-expanded="['when', 'urgent'].includes(editing) || !!picker" :disabled="busy || !canEdit" @click="toggleDeadline">{{ taskDate(task) }}</button><button v-if="task.dueDate" :disabled="busy || !canEdit" aria-label="Указать время" @click="openClock"><UiIcon name="clock" /></button><span v-if="deadline.label" class="task-deadline-label">{{ deadline.label }}</span></span>
               <div class="task-project-meta"><span class="task-meta-label">Проект:</span><button type="button" class="task-meta-link" :aria-expanded="editing === 'project'" :disabled="busy || !canEdit" :title="projectName" aria-label="Изменить проект задачи" @click="toggleField('project')">{{ projectName }}</button><span class="task-meta-divider" aria-hidden="true">/</span><span class="task-party-picker" :title="partyName" :class="{ 'is-disabled': busy || !canEdit }"><span>{{ partyName }}</span><select :value="task.party ? task.party.kind + ':' + task.party.id : ''" aria-label="Контрагент задачи" :disabled="busy || !canEdit" @change="chooseParty($event.target.value)"><option value="">Без контрагента</option><option v-if="task.party && !chat.taskOptions.parties.some(party => party.kind === task.party.kind && party.id === task.party.id)" :value="task.party.kind + ':' + task.party.id">{{ partyName }}</option><option v-for="party in chat.taskOptions.parties" :key="party.kind + ':' + party.id" :value="party.kind + ':' + party.id">{{ party.name }}</option></select></span></div>
             </div>
-            <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :busy="busy" :error="error" @save="saveDescription" />
+            <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :task-id="taskId" :busy="busy" :error="error" @save="saveDescription" />
             <div v-else class="task-description" :role="canEdit ? 'button' : undefined" :tabindex="canEdit ? 0 : undefined" @click="editDescription" @keydown.enter.self.prevent="editDescription" @keydown.space.self.prevent="editDescription"><LinkedText :text="task.description" /></div>
           </div>
           <section v-if="editing === 'from'" class="task-author-details" aria-label="Автор задачи"><strong>{{ creator?.name || task.creatorName }}</strong><span v-if="creator?.position">{{ creator.position }}</span><span v-if="creator?.role && chat.me.roles?.[creator.role]">{{ chat.me.roles[creator.role] }}</span></section>

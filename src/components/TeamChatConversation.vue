@@ -53,6 +53,7 @@ import TeamMediaPreview from "./TeamMediaPreview.vue";
 import { useTeamMedia } from "@/composables/useTeamMedia";
 import { useChatDictation } from "@/composables/useChatDictation";
 import { useTeamSlash } from '@/composables/useTeamSlash';
+import TeamSlashMenu from './TeamSlashMenu.vue';
 import { useTeamLinkLabels } from '@/composables/useTeamLinkLabels';
 const props = defineProps({
   mobile: Boolean,
@@ -1413,17 +1414,7 @@ watch(
         @compositionstart.capture="slash.close()"
         @compositionend.capture="mentionInput"
       >
-        <div v-if="slash.open" :ref="element => slash.menu = element" class="team-slash-list" :style="{ maxHeight: slash.height + 'px' }" role="listbox" :aria-label="slash.group?.label || 'Вставить в сообщение'">
-          <div v-if="slash.group" class="team-slash-heading">{{ slash.group.label }}</div>
-          <button v-for="(item, index) in slash.choices" :key="item.key" type="button" role="option" :aria-selected="index === slash.index" @mousedown.prevent @click="slash.choose(item)">
-            <UiIcon :name="item.icon" />
-            <span class="team-slash-name">{{ item.name }}<small v-if="item.detail">{{ item.detail }}</small></span>
-            <UiIcon v-if="item.section" name="chevron-right" />
-          </button>
-          <p v-if="slash.loading" role="status">Загрузка…</p>
-          <p v-else-if="slash.error" role="alert">{{ slash.error }}</p>
-          <p v-else-if="!slash.choices.length" role="status">Ничего не найдено</p>
-        </div>
+        <TeamSlashMenu :slash="slash" />
         <div
           v-if="mentionQuery !== null && mentionChoices.length"
           class="team-mention-list"
@@ -1516,16 +1507,6 @@ watch(
 .team-operation-phase { flex: none; padding: 2px 6px; border: 1px solid var(--codex-pane-border); border-radius: 4px; background: var(--codex-pane-surface-soft); color: var(--codex-pane-muted); font-size: 10px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
 .team-operation-phase[data-phase="ПЛАН"] { background: var(--team-plan-color); border-color: var(--team-plan-color); color: #111; }
 </style>
-<style scoped>
-.team-slash-list { position:absolute;bottom:calc(100% + 4px);left:max(12px,var(--safe-area-left,0px));right:max(12px,var(--safe-area-right,0px));z-index:45;overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--codex-pane-border);border-radius:8px;background:var(--codex-pane-surface);box-shadow:0 6px 24px #0003; }
-.team-compose-area .team-slash-list button { display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:7px 10px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-text);font:inherit;font-size:13px;font-weight:400;text-align:left;cursor:pointer; }
-.team-slash-list button[aria-selected="true"],.team-slash-list button:hover { background:var(--codex-pane-surface-soft); }
-.team-slash-list .ui-icon { flex:none;color:var(--codex-pane-muted); }
-.team-slash-name { flex:1;min-width:0;overflow-wrap:anywhere; }
-.team-slash-name small { display:block;color:var(--codex-pane-muted);font-size:11px;line-height:1.4; }
-.team-slash-heading,.team-slash-list p { margin:0;padding:7px 10px;color:var(--codex-pane-muted);font-size:12px;line-height:1.4; }
-</style>
-
 <style scoped>
 .team-attachment-row{display:flex;align-items:center;gap:4px;min-width:0}.team-attachment-row>.team-file{min-width:0;flex:1}.team-attachment-library{display:grid;place-items:center;flex:none;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;opacity:.65}.team-attachment-library:hover{opacity:1}
 </style>

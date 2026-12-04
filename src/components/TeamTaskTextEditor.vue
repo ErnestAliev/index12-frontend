@@ -1,9 +1,18 @@
 <script setup>
 import UiIcon from './UiIcon.vue';
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
-const props = defineProps({ modelValue: String, busy: Boolean, error: String });
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { useTeamSlash } from '@/composables/useTeamSlash';
+import TeamSlashMenu from './TeamSlashMenu.vue';
+const props = defineProps({ modelValue: String, taskId: String, busy: Boolean, error: String });
 const emit = defineEmits(['update:modelValue','save']);
 const root = ref(null), field = ref(null);
+const slash = useTeamSlash({
+  field: () => field.value,
+  text: () => props.modelValue || '',
+  setText: value => emit('update:modelValue', value),
+  enabled: () => !props.busy,
+  taskId: () => props.taskId,
+});
 let layoutFrame;
 function fitEditor() {
   cancelAnimationFrame(layoutFrame);
@@ -21,8 +30,8 @@ function outside(event) {
   event.stopImmediatePropagation();
   if (event.type === 'click' && !props.busy) emit('save');
 }
-function enter(event) {
-  if (event.isComposing || event.shiftKey) return;
+function keys(event) {
+  if (slash.keydown(event) || event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
   event.preventDefault();
   if (!props.busy) emit('save');
 }
@@ -30,6 +39,8 @@ function grow() {
   if (field.value) { field.value.style.height = 'auto'; field.value.style.height = field.value.scrollHeight + 'px'; }
   fitEditor();
 }
+watch(() => props.modelValue, () => nextTick(grow));
+watch(() => slash.open, () => nextTick(fitEditor));
 onMounted(async () => {
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('click', outside, true);
@@ -50,7 +61,8 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div ref="root" class="task-text-editor">
-    <textarea ref="field" :value="modelValue" :readonly="busy" aria-label="Описание задачи" maxlength="10000" rows="5" @input="emit('update:modelValue', $event.target.value); grow()" @keydown.enter="enter" />
+    <textarea ref="field" :value="modelValue" :readonly="busy" aria-label="Описание задачи" maxlength="10000" rows="5" @input="emit('update:modelValue', $event.target.value); slash.update($event)" @keyup="slash.update" @click="slash.update" @keydown="keys" @compositionstart="slash.close()" @compositionend="slash.update" />
+    <TeamSlashMenu :slash="slash" embedded label="Вставить в задачу" />
     <button type="button" class="editor-save" :disabled="busy" @pointerdown.prevent @click="emit('save')"><UiIcon name="check" />Готово</button>
     <p v-if="error" role="alert">{{ error }}</p>
   </div>

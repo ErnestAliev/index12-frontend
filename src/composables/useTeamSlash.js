@@ -17,7 +17,7 @@ const groups = [
 const normalize = text => String(text || '').toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 const id = value => String(value?._id || value || '');
 
-export function useTeamSlash({ field, text, setText, mention, enabled, taskId }) {
+export function useTeamSlash({ field, text, setText, mention = () => {}, enabled, taskId = () => undefined }) {
   const chat = useTeamChatStore();
   const range = ref(null), query = ref(''), category = ref(null), index = ref(0), menu = ref(null);
   const finance = ref(null), fileRows = ref([]), financeLoading = ref(false), filesLoading = ref(false);
@@ -117,7 +117,7 @@ export function useTeamSlash({ field, text, setText, mention, enabled, taskId })
   });
   function update(event) {
     const input = event.target;
-    if (!input?.matches?.('textarea.codex-input') || event.isComposing) return;
+    if (!input || input !== field() || event.isComposing) return;
     if (!enabled() || !scope.value) { close(); return; }
     const end = input.selectionStart, match = input.value.slice(0, end).match(/(?:^|\s)\/([^/\n]{0,120})$/u);
     if (!match) { range.value = null; dismissed = ''; return; }
