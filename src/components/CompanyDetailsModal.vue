@@ -1,5 +1,6 @@
 <script setup>
 import UiIcon from '@/components/UiIcon.vue';
+import TeamPartyFiles from './TeamPartyFiles.vue';
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useMainStore } from '@/stores/mainStore';
 import { businessApi, businessError } from '@/services/businessApi';
@@ -12,7 +13,8 @@ const emit = defineEmits(['close', 'saved']);
 const main = useMainStore();
 const company = ref(null), draft = ref(profileDraft()), loading = ref(true), busy = ref(false), error = ref(''), message = ref('');
 const closeButton = ref(null), showSync = ref(false), search = ref(''), candidateForm = ref('all'), candidates = ref([]), selectedRef = ref(''), searching = ref(false), candidatesComplete = ref(false);
-const pushPlan = ref(null);
+const pushPlan = ref(null), tab = ref('requisites'), mediaBusy = ref(false);
+const mediaParty = computed(() => ({ kind: props.kind, id: props.companyId }));
 const previousFocus = document.activeElement;
 let generation = 0, controller, candidateController, searchGeneration = 0;
 const title = computed(() => props.kind === 'contractors' ? 'Карточка контрагента' : 'Карточка компании');
@@ -28,7 +30,7 @@ const displayCandidates = computed(() => {
   return candidates.value.filter(item => matchesCompanySearch(item, search.value, candidateForm.value)).sort((a, b) => score(b.name) - score(a.name));
 });
 onMounted(() => closeButton.value?.focus());
-function close() { if (!busy.value) emit('close'); }
+function close() { if (!busy.value && !mediaBusy.value) emit('close'); }
 function onDialogKeydown(event) {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
   if (event.key !== 'Tab') return;
@@ -115,7 +117,7 @@ const unlink = () => action(async current => {
 const copy = async () => { try { await navigator.clipboard.writeText(profileText(draft.value)); message.value = 'Реквизиты скопированы'; } catch { error.value = 'Браузер не разрешил копирование'; } };
 watch(() => [main.user?.id || main.user?._id, main.user?.currentWorkspaceId, props.companyId, props.workspaceId, props.kind], async ([userId]) => {
   const current = ++generation; ++searchGeneration; controller?.abort(); candidateController?.abort(); controller = new AbortController();
-  company.value = null; pushPlan.value = null; draft.value = profileDraft(); loading.value = true; busy.value = false; error.value = ''; message.value = ''; showSync.value = false; searching.value = false;
+  company.value = null; tab.value = 'requisites'; pushPlan.value = null; draft.value = profileDraft(); loading.value = true; busy.value = false; error.value = ''; message.value = ''; showSync.value = false; searching.value = false;
   if (!userId) return;
   try {
     const { data } = await businessApi.get(endpoint(), { ...options(), signal: controller.signal });
@@ -130,12 +132,14 @@ onBeforeUnmount(() => { ++generation; ++searchGeneration; controller?.abort(); c
 
 <template>
   <Teleport to="body"><div class="company-overlay" @click.self="close"><section class="company-page" role="dialog" aria-modal="true" :aria-label="title" @keydown="onDialogKeydown">
-    <header class="company-page-header"><div><span>{{ kind === 'contractors' ? 'Контрагент' : 'Компания' }}</span><h1>{{ company?.name || title }}</h1></div><button ref="closeButton" type="button" :disabled="busy" class="company-close ui-icon-button" :aria-label="`Закрыть ${kind === 'contractors' ? 'карточку контрагента' : 'карточку компании'}`" @click="close"><UiIcon name="close" /></button></header>
-    <div class="company-body">
+    <header class="company-page-header"><div><span>{{ kind === 'contractors' ? 'Контрагент' : 'Компания' }}</span><h1>{{ company?.name || title }}</h1></div><button ref="closeButton" type="button" :disabled="busy || mediaBusy" class="company-close ui-icon-button" :aria-label="`Закрыть ${kind === 'contractors' ? 'карточку контрагента' : 'карточку компании'}`" @click="close"><UiIcon name="close" /></button></header>
+    <div class="company-body" :class="{ 'with-media': tab === 'files' }">
       <div v-if="error" class="company-error" role="alert">{{ error }}</div><div v-if="message" class="company-message" role="status">{{ message }}</div>
       <div v-if="loading && !company" role="status">Загрузка…</div>
       <template v-if="company">
-        <div class="company-toolbar"><button type="button" :disabled="busy || searching" @click="pushPlan = null; company.onecSync?.ref ? sync() : beginSync()">{{ busy ? 'Обновление…' : searching ? 'Загрузка списка…' : company.onecSync?.ref ? 'Загрузить из 1С' : 'Связать с 1С' }}</button><button v-if="kind === 'companies' && company.onecSync?.ref" type="button" :disabled="busy || searching" @click="preparePush">Дополнить 1С</button><button v-if="company.onecSync?.ref" type="button" :disabled="busy || searching" @click="beginSync">Изменить связь</button><button type="button" @click="copy">Копировать реквизиты</button><button type="button" @click="downloadProfile(draft)">Скачать .txt</button><button type="button" @click="downloadProfile(draft, 'json')">Скачать .json</button></div>
+        <div class="company-toolbar"><button type="button" :disabled="busy || searching" @click="pushPlan = null; company.onecSync?.ref ? sync() : beginSync()">{{ busy ? 'Обновление…' : searching ? 'Загрузка списка…' : company.onecSync?.ref ? 'Загрузить из 1С' : 'Связать с 1С' }}</button><button v-if="kind === 'companies' && company.onecSync?.ref" type="button" :disabled="busy || searching" @click="preparePush">Дополнить 1С</button><button v-if="company.onecSync?.ref" type="button" :disabled="busy || searching" @click="beginSync">Изменить связь</button><button type="button" @click="copy">Копировать реквизиты</button><button type="button" @click="downloadProfile(draft)">Скачать .txt</button><button type="button" @click="downloadProfile(draft, 'json')">Скачать .json</button><button type="button" :disabled="mediaBusy" :aria-pressed="tab === 'requisites'" @click="tab = 'requisites'">Реквизиты</button><button type="button" :aria-pressed="tab === 'files'" @click="tab = 'files'">Файлы</button></div>
+        <TeamPartyFiles v-if="tab === 'files'" :party="mediaParty" :workspace-id="workspaceId" @uploading="mediaBusy = $event" />
+        <div v-show="tab === 'requisites'">
         <div class="company-source"><template v-if="company.onecSync?.ref">1С: {{ company.onecSync.name || company.onecSync.ref }}<template v-if="company.onecSync.identificationNumber"> · {{ company.onecSync.identificationNumber }}</template> · {{ new Date(company.onecSync.checkedAt).toLocaleString('ru-RU', { timeZone: 'Asia/Almaty' }) }}</template><template v-else>С 1С не связано</template><button v-if="company.onecSync?.ref" type="button" :disabled="busy" @click="pushPlan = null; unlink()">Отвязать</button></div>
         <section v-if="showSync" class="company-section sync-selector" aria-label="Выбор записи 1С">
           <div class="section-heading"><h2>{{ kind === 'contractors' ? 'Контрагенты 1С' : 'Организации 1С' }}</h2><span class="candidate-count" role="status">{{ searching ? `Загружено: ${candidates.length}` : candidatesComplete ? `Найдено: ${displayCandidates.length} из ${candidates.length}` : 'Список не загружен' }}</span></div>
@@ -167,9 +171,10 @@ onBeforeUnmount(() => { ++generation; ++searchGeneration; controller?.abort(); c
             <section class="company-section"><h2>Примечания</h2><textarea v-model="draft.notes" aria-label="Примечания" :disabled="busy" maxlength="10000" rows="5" /></section>
           </div>
         </div>
+        </div>
       </template>
     </div>
-    <footer class="company-footer"><span>{{ dirty ? 'Есть несохранённые изменения' : '' }}</span><button type="button" :disabled="busy || !company || !dirty || !draft.name.trim()" @click="save">{{ busy ? 'Обработка…' : 'Сохранить' }}</button><button type="button" :disabled="busy" @click="close">Закрыть</button></footer>
+    <footer v-show="tab === 'requisites'" class="company-footer"><span>{{ dirty ? 'Есть несохранённые изменения' : '' }}</span><button type="button" :disabled="busy || !company || !dirty || !draft.name.trim()" @click="save">{{ busy ? 'Обработка…' : 'Сохранить' }}</button><button type="button" :disabled="busy" @click="close">Закрыть</button></footer>
   </section></div></Teleport>
 </template>
 
@@ -183,7 +188,9 @@ h1 { margin: 6px 0 0; font-size: 25px; font-weight: 600; overflow-wrap: anywhere
 .company-close { font-size: 28px; padding: 0 8px; border: 0; background: transparent; }
 .company-body { padding: 20px 28px; overflow-y: auto; flex: 1; }
 .company-toolbar, .section-heading, .sync-actions, .sync-search, .link-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.company-toolbar { margin-bottom: 16px; }.company-source { margin-bottom: 14px; }.company-source button { margin-left: 12px; padding: 4px 8px; }
+.company-toolbar { margin-bottom: 16px; flex:none; }
+.company-toolbar button[aria-pressed="true"] { border-color:var(--color-primary); }
+.company-body.with-media { display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px; }.company-source { margin-bottom: 14px; }.company-source button { margin-left: 12px; padding: 4px 8px; }
 .company-page-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start; }
 .company-section { padding: 22px; border: 1px solid var(--color-border); border-radius: 10px; min-width: 0; }
 .profile-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }.wide { grid-column: 1 / -1; }

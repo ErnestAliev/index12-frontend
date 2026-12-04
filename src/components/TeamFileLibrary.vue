@@ -1,6 +1,7 @@
 <script setup>
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -18,8 +19,11 @@ import TeamFileThumbnail from "./TeamFileThumbnail.vue";
 import TeamFileInspector from "./TeamFileInspector.vue";
 import TeamFileControls from "./TeamFileControls.vue";
 import UiIcon from "./UiIcon.vue";
-const props = defineProps({ embedded: Boolean });
-const emit = defineEmits(["source-open"]);
+import { completeTeamDestination } from '@/utils/teamDestination';
+import { useFileDrop } from '@/composables/useFileDrop';
+const TeamPartyMediaContext = defineAsyncComponent(() => import('./TeamPartyMediaContext.vue'));
+const props = defineProps({ embedded: Boolean, party: Object });
+const emit = defineEmits(["source-open", "uploading"]);
 const chat = useTeamChatStore(),
   search = useTeamChatSearchStore();
 const transfer = useChatTransfer('team-files');
@@ -35,6 +39,11 @@ const total = ref(0),
   loading = ref(false),
   error = ref(""),
   saving = ref(false);
+const uploadInput = ref(null), uploading = ref(false), sourceContext = ref(props.party && window.innerWidth > 700 ? { kind: 'overview' } : null);
+const hasPane = computed(() => !!selected.value || !!sourceContext.value);
+const partyParams = () => props.party ? { partyId: props.party.id, partyKind: props.party.kind } : query.partyKey ? { partyKey: query.partyKey } : {};
+const { dragging, dropEvents } = useFileDrop({ enabled: () => !uploading.value && chat.me?.status === 'active', onFiles: uploadFiles, onError: value => { error.value = value; } });
+watch(uploading, value => emit('uploading', value));
 const selectedId = ref(null),
   linkedFile = ref(null),
   selected = computed(
@@ -42,8 +51,10 @@ const selectedId = ref(null),
       files.value.find((file) => file.fileId === selectedId.value) ||
       (linkedFile.value?.fileId === selectedId.value ? linkedFile.value : null),
   );
+watch(selectedId, id => { if (id) sourceContext.value = null; });
 const query = reactive({
   q: "",
+  partyKey: "",
   projectId: "",
   uploader: "",
   viewer: "",
@@ -157,7 +168,7 @@ async function load(append = false) {
   error.value = "";
   try {
     const { data } = await teamApi.get("/files/library", {
-      params: { ...query, offset: append ? nextOffset.value : 0, limit: 80 },
+      params: { ...query, ...partyParams(), offset: append ? nextOffset.value : 0, limit: 80 },
       signal: controller.signal,
     });
     if (disposed || ticket !== request) return;
@@ -192,6 +203,7 @@ watch(query, () => {
 function clearFilters() {
   Object.assign(query, {
     q: "",
+    partyKey: "",
     projectId: "",
     uploader: "",
     viewer: "",
@@ -203,7 +215,7 @@ function clearFilters() {
   });
 }
 async function revealRequested() {
-  const id = props.embedded ? chat.requestedFileId : null;
+  const id = props.embedded && !props.party ? chat.requestedFileId : null;
   if (!id || opening) return;
   opening = true;
   try {
@@ -219,6 +231,7 @@ async function revealRequested() {
       linkedFile.value?.fileId === id
     ) {
       selectedId.value = id;
+      completeTeamDestination({ workspaceId: chat.me.workspaceId, fileId: id });
       await nextTick();
       root.value
         ?.querySelector('[data-file-id="' + CSS.escape(id) + '"]')
@@ -231,7 +244,7 @@ async function revealRequested() {
   }
 }
 watch(
-  () => props.embedded ? chat.requestedFileId : null,
+  () => props.embedded && !props.party ? chat.requestedFileId : null,
   async (id) => {
     if (!id) return;
     clearFilters();
@@ -241,6 +254,36 @@ watch(
     await revealRequested();
   },
 );
+async function uploadFiles(input) {
+  if (uploading.value) return;
+  const incoming = Array.from(input || []);
+  if (!incoming.length) return;
+  if (incoming.some(file => !file.size || file.size > 10 * 1024 * 1024)) { error.value = 'Непустой файл — до 10 МБ'; return; }
+  uploading.value = true; error.value = '';
+  const workspaceId = chat.me.workspaceId, party = partyParams();
+  const headers = { 'X-Index12-Workspace-ID': workspaceId };
+  let failure = '';
+  try {
+    for (const file of incoming) {
+      if (disposed) break;
+      const { data } = await teamApi.post('/files', file, { headers: { ...headers, 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) } });
+      await teamApi.post('/files/library', { fileIds: [data.file.fileId], ...party }, { headers });
+    }
+  } catch (e) { failure = teamError(e); }
+  finally {
+    uploading.value = false;
+    if (!disposed) { await load(); if (failure) error.value = failure; }
+  }
+}
+async function removeFile(file) {
+  if (!file.canEdit || saving.value || !window.confirm('Убрать файл из коллекции? Вложения в задачах и сообщениях сохранятся.')) return;
+  saving.value = true; error.value = '';
+  try {
+    await teamApi.delete('/files/library/' + file.fileId);
+    selectedId.value = null; linkedFile.value = null; await load();
+  } catch (e) { if (!disposed) error.value = teamError(e); }
+  finally { saving.value = false; }
+}
 async function updateFile(file, changes) {
   if (saving.value || !file.canEdit) return;
   saving.value = true;
@@ -283,6 +326,8 @@ async function viewed(id) {
   ];
 }
 function close() {
+  if (uploading.value) return;
+  if (props.party) { selectedId.value = null; sourceContext.value = null; return; }
   if (props.embedded) { chat.selectSection('messages'); return; }
   chat.fileWindowOpen = false;
 }
@@ -294,6 +339,8 @@ function dock() {
   geometry.top = 16;
 }
 function sourceOpen(source) {
+  if (!source || source.kind === 'library') return;
+  if (props.party) { sourceContext.value = source; return; }
   const identity = JSON.stringify([chat.me.workspaceId, chat.me.actorId]);
   search.close(false);
   chat.taskFilters = defaultTaskFilters();
@@ -527,7 +574,8 @@ function keys(event) {
   if (event.key === "Tab") keyboard.value = true;
   if (event.key === "Escape") {
     event.stopPropagation();
-    if (context.value) context.value = null;
+    if (sourceContext.value) sourceContext.value = null;
+    else if (context.value) context.value = null;
     else if (selectedId.value) selectedId.value = null;
     else close();
   }
@@ -590,6 +638,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   headerObserver?.disconnect();
   disposed = true;
+  emit('uploading', false);
   ++request;
   controller?.abort();
   clearTimeout(debounce);
@@ -604,6 +653,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body" :disabled="embedded">
     <section
+      v-on="dropEvents"
       ref="root"
       class="team-file-library"
       :class="{ embedded, floating: !embedded && floating && !mobile, 'file-resizing': resizing }"
@@ -615,6 +665,8 @@ onBeforeUnmount(() => {
       @keydown="keys"
       @pointerdown="keyboard = false"
     >
+      <input ref="uploadInput" type="file" multiple hidden @change="uploadFiles(Array.from($event.target.files)); $event.target.value = ''" />
+      <div v-if="dragging" class="file-drop" role="status">Загрузить файлы</div>
       <header
         class="file-library-header"
         @pointerdown="startWindow"
@@ -648,6 +700,7 @@ onBeforeUnmount(() => {
             <TeamFileControls
               :query="query"
               :facets="facets"
+              :hide-party="!!party"
               v-model:view="view"
               v-model:size="size"
               v-model:group-dates="groupDates"
@@ -656,6 +709,8 @@ onBeforeUnmount(() => {
             />
           </div>
           <div ref="headerActions" class="file-window-actions">
+            <button type="button" aria-label="Загрузить файлы" title="Загрузить файлы" :disabled="uploading" @click="uploadInput.click()"><UiIcon name="attach" /></button>
+            <button v-if="party" type="button" aria-label="Задачи и чат контрагента" title="Задачи и чат" @click="sourceContext = { kind:'overview' }"><UiIcon name="chat" /></button>
             <button
               type="button"
               class="file-refresh"
@@ -676,19 +731,20 @@ onBeforeUnmount(() => {
             >
               <UiIcon :name="floating ? 'maximize' : 'minimize'" />
             </button>
-            <button v-if="!embedded" type="button" aria-label="Закрыть файлы" @click="close">
+            <button v-if="!embedded" type="button" aria-label="Закрыть файлы" :disabled="uploading" @click="close">
               <UiIcon name="close" />
             </button>
           </div>
         </div>
       </header>
+      <div v-if="uploading" class="file-upload-state" role="status">Загрузка файлов…</div>
       <div v-if="error" class="file-library-error" role="alert">
         {{ error }}<button type="button" @click="load()">Обновить</button>
       </div>
       <div
         ref="body"
         class="file-library-body"
-        :class="{ 'with-preview': selected && !mobile }"
+        :class="{ 'with-preview': hasPane && !mobile }"
         :aria-busy="loading || saving"
       >
         <div ref="scroller" class="file-library-scroll">
@@ -748,10 +804,11 @@ onBeforeUnmount(() => {
                 <div class="file-row-actions">
                   <button
                     type="button"
+                    v-if="file.sources.some(source => source.kind !== 'library')"
                     class="file-source-button"
                     :aria-label="'В чат: ' + file.name"
                     title="Перейти к сообщению"
-                    @click.stop="sourceOpen(file.sources[0])"
+                    @click.stop="sourceOpen(file.sources.find(source => source.kind !== 'library'))"
                   >
                     <UiIcon name="chat" /></button
                   ><button
@@ -784,7 +841,7 @@ onBeforeUnmount(() => {
           >
         </div>
         <div
-          v-if="selected && !mobile"
+          v-if="hasPane && !mobile"
           class="file-splitter"
           role="separator"
           tabindex="0"
@@ -801,8 +858,9 @@ onBeforeUnmount(() => {
           @keydown="splitKeys"
           @dblclick="listShare = null"
         />
+        <TeamPartyMediaContext v-if="sourceContext && party" :party="party" :source="sourceContext" @close="sourceContext = null" />
         <TeamFileInspector
-          v-if="selected"
+          v-else-if="selected"
           :back-label="embedded ? 'Назад к файлам' : undefined"
           :file="selected"
           :tags="facets.tags"
@@ -811,6 +869,7 @@ onBeforeUnmount(() => {
           @tag="toggleTag(selected, $event)"
           @description="updateFile(selected, { description: $event })"
           @viewed="viewed"
+          @remove="removeFile(selected)"
         />
       </div>
       <template v-if="!embedded && floating && !mobile">
@@ -885,7 +944,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           role="menuitem"
-          @click="contextAction(() => sourceOpen(context.file.sources[0]))"
+          :disabled="!context.file.sources.some(source => source.kind !== 'library')"
+          @click="contextAction(() => sourceOpen(context.file.sources.find(source => source.kind !== 'library')))"
         >
           <UiIcon name="chat" />Перейти в чат
         </button>
@@ -1656,4 +1716,9 @@ onBeforeUnmount(() => {
 .team-file-library.embedded { position:relative;inset:auto;z-index:auto;flex:1;width:100%;height:100%;border:0;border-radius:0;box-shadow:none; }
 .embedded .file-library-header { padding-top:8px; }
 .embedded .file-library-title > :is(.ui-icon,h2) { display:none; }
+</style>
+
+<style scoped>
+.file-drop { position:absolute;inset:8px;z-index:10;display:grid;place-items:center;pointer-events:none;border:2px dashed var(--color-primary);border-radius:8px;background:var(--color-background);font-size:14px; }
+.file-upload-state { flex:none;padding:6px 12px;color:var(--color-text);font-size:12px; }
 </style>

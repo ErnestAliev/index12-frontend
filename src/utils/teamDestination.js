@@ -26,18 +26,20 @@ export function parseTeamDestination(value, origin = window.location.origin) {
   const staff = /^\/team\/[\w-]{20,100}$/.test(url.pathname);
   const workspaceId = url.searchParams.get('teamChat');
   if (!staff && (!['/', '/mobile'].includes(url.pathname) || !/^[a-f\d]{24}$/i.test(workspaceId || ''))) return null;
-  if ([...url.searchParams.keys()].some(key => !['teamChat', 'task', 'message','release'].includes(key))) return null;
+  if ([...url.searchParams.keys()].some(key => !['teamChat', 'task', 'message','release','file'].includes(key))) return null;
   const taskId = url.searchParams.get('task'), messageId = url.searchParams.get('message');
+  const fileId = url.searchParams.get('file');
+  if (fileId && !uuid.test(fileId)) return null;
   const releaseVersion=url.searchParams.get('release');
   if(releaseVersion && !/^[a-f\d]{40}$/i.test(releaseVersion))return null;
   if ((taskId && !uuid.test(taskId)) || (messageId && !uuid.test(messageId))) return null;
-  return { path: url.pathname + url.search, workspaceId, taskId, messageId, staff, releaseVersion };
+  return { path: url.pathname + url.search, workspaceId, taskId, messageId, staff, releaseVersion, fileId };
 }
 export function rememberTeamDestination(value, clickId) {
   const target = parseTeamDestination(value);
   if (!target) return null;
   const previous = pendingTeamDestination();
-  const same = previous && previous.workspaceId === target.workspaceId && previous.taskId === target.taskId && previous.messageId === target.messageId && (previous.releaseVersion||null)===target.releaseVersion && previous.staff === target.staff && (!target.staff || previous.path.split('?')[0] === target.path.split('?')[0]);
+  const same = previous && previous.workspaceId === target.workspaceId && previous.taskId === target.taskId && previous.messageId === target.messageId && (previous.fileId || null) === (target.fileId || null) && (previous.releaseVersion||null)===target.releaseVersion && previous.staff === target.staff && (!target.staff || previous.path.split('?')[0] === target.path.split('?')[0]);
   if (previous?.clickId && !same && previous.clickId !== clickId) removeDurableClick(previous.clickId);
   pending = { ...target, savedAt: Date.now(), ...(clickId || (same && previous.clickId) ? { clickId: clickId || previous.clickId } : {}) };
   if (!same || (clickId && previous?.clickId !== clickId)) opened = null;
@@ -48,8 +50,8 @@ export async function restoreTeamClick({ preferLocation = false } = {}) {
   const store = await clickStore(), click = await store?.read();
   if (!click?.id || click.id === restoredClickId || !parseTeamDestination(click.url)) return false;
   const explicit = parseTeamDestination(window.location.href), target = parseTeamDestination(click.url);
-  if (preferLocation && explicit && (explicit.taskId || explicit.messageId) &&
-      (explicit.workspaceId !== target.workspaceId || explicit.taskId !== target.taskId || explicit.messageId !== target.messageId)) {
+  if (preferLocation && explicit && (explicit.taskId || explicit.messageId || explicit.fileId) &&
+      (explicit.workspaceId !== target.workspaceId || explicit.taskId !== target.taskId || explicit.messageId !== target.messageId || explicit.fileId !== target.fileId)) {
     await store.remove(click.id);
     return false;
   }
@@ -95,9 +97,10 @@ export function discardTeamDestination() {
 export function openTeamDestination(chat, path) {
   const target = eligibleDestination(chat.me, path);
   if (!target) return false;
-  const key = target.clickId || [target.workspaceId,target.staff ? target.path.split('?')[0] : '',target.taskId,target.messageId,target.releaseVersion].join('|');
+  const key = target.clickId || [target.workspaceId,target.staff ? target.path.split('?')[0] : '',target.taskId,target.messageId,target.releaseVersion,target.fileId].join('|');
   if (opened?.key === key && opened.session === (chat.sessionEpoch || 0)) return false;
   opened = { key, session: chat.sessionEpoch || 0 };
+  if (target.fileId) { chat.openFiles(target.fileId); return true; }
   if(target.releaseVersion){chat.tab='updates';chat.show();return true;}
   chat.creatingTask = false;
   chat.taskNotifications = false;
@@ -108,9 +111,9 @@ export function openTeamDestination(chat, path) {
   chat.show();
   return true;
 }
-export function completeTeamDestination({workspaceId, taskId = null, messageId = null,releaseVersion=null}) {
+export function completeTeamDestination({workspaceId, taskId = null, messageId = null,releaseVersion=null,fileId=null}) {
   const target = pendingTeamDestination();
-  if (!target || (target.workspaceId && target.workspaceId !== workspaceId) || target.taskId !== taskId || target.messageId !== messageId || (target.releaseVersion||null)!==releaseVersion) return false;
+  if (!target || (target.workspaceId && target.workspaceId !== workspaceId) || target.taskId !== taskId || target.messageId !== messageId || (target.releaseVersion||null)!==releaseVersion || (target.fileId || null) !== fileId) return false;
   discardTeamDestination();
   window.dispatchEvent(new Event('index12:team-destination-visible'));
   return true;

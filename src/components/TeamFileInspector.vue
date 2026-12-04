@@ -21,7 +21,7 @@ const TeamDocumentPreview = defineAsyncComponent(
   () => import("./TeamDocumentPreview.vue"),
 );
 const props = defineProps({ file: Object, tags: Array, backLabel: String });
-const emit = defineEmits(["close", "source", "tag", "description", "viewed"]);
+const emit = defineEmits(["close", "source", "tag", "description", "viewed", "remove"]);
 const { preview, download } = useTeamMedia({ recordViews: false });
 const expanded = ref(false),
   description = ref(""),
@@ -153,6 +153,7 @@ async function openExpanded() {
           <UiIcon name="share" />Поделиться
         </button>
       </div>
+      <button v-if="file.canEdit" type="button" class="file-remove" @click="emit('remove')"><UiIcon name="trash" />Убрать из файлов</button>
       <p v-if="actionError" role="alert">{{ actionError }}</p>
       <dl>
         <dt>Загружен</dt>
@@ -198,13 +199,14 @@ async function openExpanded() {
           v-for="source in file.sources"
           :key="source.kind + source.messageId"
           type="button"
+          :disabled="source.kind === 'library'"
           @click="emit('source', source)"
         >
-          <span>{{ source.taskName || "Общий чат" }}</span
+          <span>{{ source.kind === 'library' ? (source.text || 'Файлы') : source.taskName || "Общий чат" }}</span
           ><small
             >{{ source.authorName }} / {{ fileDate(source.createdAt) }}</small
           ><span class="source-excerpt">{{ source.text || file.name }}</span
-          ><UiIcon name="external" />
+          ><UiIcon v-if="source.kind !== 'library'" name="external" />
         </button>
       </section>
       <section>

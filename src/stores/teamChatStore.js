@@ -611,6 +611,8 @@ export const useTeamChatStore = defineStore("teamChat", () => {
       const { data } = await teamApi.post("/messages", {
         id: row._id,
         text: row.text,
+        ...(row.contextParty ? { contextParty: row.contextParty } : {}),
+        ...(row.partyReferences?.length ? { partyReferences: row.partyReferences } : {}),
         ...(row.taskId ? { taskId: row.taskId } : {}),
         fileIds: row.attachments.map((file) => file.fileId),
         ...(row.mentionIds?.length ? { mentionIds: row.mentionIds } : {}),
@@ -665,6 +667,8 @@ export const useTeamChatStore = defineStore("teamChat", () => {
       authorId: me.value.actorId,
       authorName: me.value.displayName,
       text: text.trim(),
+      ...(options.contextParty ? { contextParty: { ...options.contextParty } } : {}),
+      ...(options.partyReferences?.length ? { partyReferences: options.partyReferences.map(row => ({ ...row })) } : {}),
       ...(options.taskId ? { taskId: options.taskId } : {}),
       ...(options.replyTo ? { replyTo: { ...options.replyTo } } : {}),
       ...(options.mentionIds?.length ? { mentionIds: options.mentionIds } : {}),

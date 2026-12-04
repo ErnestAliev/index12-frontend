@@ -58,6 +58,7 @@ import { useTeamLinkLabels } from '@/composables/useTeamLinkLabels';
 const props = defineProps({
   mobile: Boolean,
   taskId: String,
+  party: Object,
   targetMessageId: String,
   active: { type: Boolean, default: true },
 });
@@ -66,7 +67,7 @@ import { useTeamChatStore, teamApi, teamError } from "@/stores/teamChatStore";
 import { completeTeamDestination, pendingTeamDestination, parseTeamDestination } from '@/utils/teamDestination';
 import {draftKey,takeUpdateDraft} from '@/utils/updateDrafts';
 const chat = useTeamChatStore(),
-  tab = computed(() => (props.taskId ? "messages" : chat.tab)),
+  tab = computed(() => (props.taskId || props.party ? "messages" : chat.tab)),
   message = ref(""),
   files = ref([]),
   input = ref(null),
@@ -761,6 +762,8 @@ async function send() {
   dictation.stop();
   const id = chat.send(message.value, files.value, {
     taskId: props.taskId,
+    contextParty: props.party,
+    partyReferences: slash.partyReferences,
     replyTo: replyDraft.value,
     mentionIds: mentionedPeople.value
       .filter((p) => message.value.includes("@" + p.name))

@@ -13,6 +13,7 @@ import UiIcon from "./UiIcon.vue";
 const props = defineProps({
   query: Object,
   facets: Object,
+  hideParty: Boolean,
   view: String,
   size: Number,
   groupDates: Boolean,
@@ -60,10 +61,10 @@ const controls = [
   },
 ];
 const current = computed(() =>
-  controls.find((control) => control.id === open.value),
+  availableControls.value.find((control) => control.id === open.value),
 );
 const choices = computed(() =>
-  open.value === "projectId"
+  open.value === "partyKey" ? partyChoices.value : open.value === "projectId"
     ? [
         { value: "", label: "Все проекты" },
         { value: "__none__", label: "Без проекта" },
@@ -90,6 +91,8 @@ const choices = computed(() =>
           ]
         : [],
 );
+const availableControls = computed(() => props.hideParty || !props.facets.parties?.length ? controls : [{ id: 'partyKey', label: 'Контрагент файлов', title: 'Контрагенты', icon: 'people', tone: 'person' }, ...controls]);
+const partyChoices = computed(() => [{ value: '', label: 'Все контрагенты' }, ...(props.facets.parties || []).map(row => ({ value: row.kind + ':' + row.id, label: row.name }))]);
 const extraActive = computed(
   () =>
     !!(
@@ -112,7 +115,7 @@ function active(control) {
 function label(control) {
   const key = control.id;
   const value =
-    key === "projectId"
+    key === "partyKey" ? partyChoices.value.find(row => row.value === props.query.partyKey)?.label : key === "projectId"
       ? props.query.projectId === "__none__"
         ? "Без проекта"
         : props.facets.projects.find(
@@ -258,7 +261,7 @@ watch(
     aria-label="Фильтры и отображение файлов"
   >
     <button
-      v-for="control in controls"
+      v-for="control in availableControls"
       :key="control.id"
       type="button"
       class="file-icon-control"

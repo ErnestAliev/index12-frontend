@@ -19,6 +19,7 @@ const id = value => String(value?._id || value || '');
 
 export function useTeamSlash({ field, text, setText, mention = () => {}, enabled, taskId = () => undefined }) {
   const chat = useTeamChatStore();
+  const partyReferences = ref([]);
   const range = ref(null), query = ref(''), category = ref(null), index = ref(0), menu = ref(null);
   const finance = ref(null), fileRows = ref([]), financeLoading = ref(false), filesLoading = ref(false);
   const financeError = ref(''), filesError = ref(''), height = ref(240);
@@ -144,6 +145,7 @@ export function useTeamSlash({ field, text, setText, mention = () => {}, enabled
       const source = item.kind === 'tasks' ? { kind: 'task', taskId: item.value._id } : item.value.sources?.[0];
       if (source) {
         const url = item.kind === 'tasks' ? new URL(teamTaskUrl(chat.me.workspaceId, source.taskId)) : new URL('/', window.location.origin); url.searchParams.set('teamChat', chat.me.workspaceId);
+        if (source.kind === 'library') url.searchParams.set('file', item.value.fileId);
         if (source.taskId) url.searchParams.set('task', source.taskId);
         if (source.kind === 'message' && source.messageId) url.searchParams.set('message', source.messageId);
         inserted = `${label}: [${item.name.replace(/[\\\[\]]/g, '\\$&').replace(/[\r\n]/g, ' ')}](${url.href}) `;
@@ -151,6 +153,10 @@ export function useTeamSlash({ field, text, setText, mention = () => {}, enabled
     } else {
       const label = ({ accounts: 'Счёт', owners: 'Владелец счёта', parties: 'Контрагент', projects: 'Проект', categories: 'Категория', subcategories: 'Подкатегория' })[item.kind];
       inserted = `${label ? label + ': ' : ''}${item.name} `;
+    }
+    if (item.kind === 'parties') {
+      const row = { kind: item.detail === 'Физлицо' ? 'individuals' : 'contractors', id: id(item.value), name: item.name };
+      partyReferences.value = [...partyReferences.value.filter(value => value.kind !== row.kind || value.id !== row.id), row];
     }
     setText(text().slice(0, location.start) + inserted + text().slice(location.end));
     range.value = null; dismissed = '';
@@ -176,13 +182,14 @@ export function useTeamSlash({ field, text, setText, mention = () => {}, enabled
   watch([query, category, open], loadTasks);
   watch(choices, () => { index.value = Math.min(index.value, Math.max(0, choices.value.length - 1)); });
   watch(scope, () => {
-    ++generation; close(); financeController?.abort(); finance.value = null; financePromise = null; financeLoading.value = false;
+    ++generation; close(); partyReferences.value = []; financeController?.abort(); finance.value = null; financePromise = null; financeLoading.value = false;
     financeError.value = ''; fileRows.value = []; loadedAt = projectsLoadedAt = 0; projectsPromise = null; dismissed = '';
     taskRows.value = []; tasksError.value = ''; tasksLoadedAt = 0;
   }, { flush: 'sync' });
-  watch(() => taskId(), close);
+  watch(text, value => { partyReferences.value = partyReferences.value.filter(row => value.includes('Контрагент: ' + row.name)); });
+  watch(() => taskId(), () => { close(); partyReferences.value = []; });
   function outside(event) { if (event.target !== field() && !menu.value?.contains(event.target)) close(); }
   onMounted(() => { document.addEventListener('pointerdown', outside, true); window.visualViewport?.addEventListener('resize', measure); window.addEventListener('resize', measure); });
   onBeforeUnmount(() => { disposed = true; ++generation; close(); financeController?.abort(); document.removeEventListener('pointerdown', outside, true); window.visualViewport?.removeEventListener('resize', measure); window.removeEventListener('resize', measure); });
-  return reactive({ open, choices, index, menu, height, group, loading, error, update, choose, keydown, close });
+  return reactive({ partyReferences, open, choices, index, menu, height, group, loading, error, update, choose, keydown, close });
 }

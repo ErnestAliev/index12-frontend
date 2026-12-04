@@ -39,11 +39,13 @@ const props = defineProps({
   threadActive: {type:Boolean,default:true},
   creating: Boolean,
   taskId: String,
+  targetMessageId: String,
+  embeddedContext: Boolean,
   parentTaskId: String,
   notifications: Boolean,
   mobile: Boolean,
 });
-const emit = defineEmits(["close", "created", "new"]);
+const emit = defineEmits(["close", "created", "new", "navigate-task"]);
 const chat = useTeamChatStore();
 function prepareUpdate(event){
   if(props.creating || editing.value || picker.value || busy.value || uploading.value)
@@ -73,6 +75,7 @@ const draft = ref(blank()),
   uploading = ref(false),
   field = ref(null),
   fileInput = ref(null);
+const descriptionReferences = ref([]);
 const invoiceChip = ref(null), invoiceChipWidth = ref(0), descriptionScrollTop = ref(0);
 const invoiceCommandLimitError = 'С командой описание должно быть не длиннее 10 000 символов.';
 const invoiceDraft = computed(() => splitTaskInvoiceCommand(draft.value.description));
@@ -141,6 +144,7 @@ const subtasks = computed(() => (chat.state.tasks || [])
   .sort((a, b) => (a.status === 'done') - (b.status === 'done') || a.createdAt.localeCompare(b.createdAt)));
 const parentTask = computed(() => chat.state.tasks.find(t => t._id === (props.creating ? props.parentTaskId : task.value?.parentTaskId)));
 function openTask(id) {
+  if (props.embeddedContext) { emit('navigate-task', id); return; }
   chat.requestedTaskMessageId = null;
   chat.requestedTaskId = id;
 }
@@ -352,6 +356,7 @@ async function create() {
   try {
     const result = await chat.action("/tasks", {
       ...draft.value,
+      partyReferences: slash.partyReferences,
       ...(props.parentTaskId ? { parentTaskId: props.parentTaskId } : {}),
       fileIds: draft.value.attachments.map((f) => f.fileId),
     });
@@ -439,13 +444,14 @@ function editDescription() {
   if (!canEdit.value) return;
   error.value = "";
   text.value = task.value.description;
+  descriptionReferences.value = [];
   editing.value = "description";
 }
 async function saveDescription() {
   if (busy.value || editing.value !== 'description') return;
   const description = text.value.trim(), previousError = error.value;
   if (!description) { error.value = 'Опишите задачу'; return; }
-  if (description === task.value.description || await update({ description })) {
+  if (description === task.value.description || await update({ description, partyReferences: descriptionReferences.value })) {
     if (previousError && chat.error === previousError) chat.error = '';
     editing.value = '';
     text.value = '';
@@ -904,7 +910,7 @@ onBeforeUnmount(() => {
               <span class="task-meta-group task-meta-when"><span class="task-meta-label">Когда:</span><button class="task-due task-meta-link" :aria-expanded="['when', 'urgent'].includes(editing) || !!picker" :disabled="busy || !canEdit" @click="toggleDeadline">{{ taskDate(task) }}</button><button v-if="task.dueDate" :disabled="busy || !canEdit" aria-label="Указать время" @click="openClock"><UiIcon name="clock" /></button><span v-if="deadline.label" class="task-deadline-label">{{ deadline.label }}</span></span>
               <div class="task-project-meta"><span class="task-meta-label">Проект:</span><button type="button" class="task-meta-link" :aria-expanded="editing === 'project'" :disabled="busy || !canEdit" :title="projectName" aria-label="Изменить проект задачи" @click="toggleField('project')">{{ projectName }}</button><span class="task-meta-divider" aria-hidden="true">/</span><span class="task-party-picker" :title="partyName" :class="{ 'is-disabled': busy || !canEdit }"><span>{{ partyName }}</span><select :value="task.party ? task.party.kind + ':' + task.party.id : ''" aria-label="Контрагент задачи" :disabled="busy || !canEdit" @change="chooseParty($event.target.value)"><option value="">Без контрагента</option><option v-if="task.party && !chat.taskOptions.parties.some(party => party.kind === task.party.kind && party.id === task.party.id)" :value="task.party.kind + ':' + task.party.id">{{ partyName }}</option><option v-for="party in chat.taskOptions.parties" :key="party.kind + ':' + party.id" :value="party.kind + ':' + party.id">{{ party.name }}</option></select></span></div>
             </div>
-            <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :task-id="taskId" :busy="busy" :error="error" @save="saveDescription" />
+            <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :task-id="taskId" :busy="busy" :error="error" @references="descriptionReferences = $event" @save="saveDescription" />
             <div v-else class="task-description" :role="canEdit ? 'button' : undefined" :tabindex="canEdit ? 0 : undefined" @click="editDescription" @keydown.enter.self.prevent="editDescription" @keydown.space.self.prevent="editDescription"><LinkedText :text="task.description" /></div>
           </div>
           <section v-if="editing === 'from'" class="task-author-details" aria-label="Автор задачи"><strong>{{ creator?.name || task.creatorName }}</strong><span v-if="creator?.position">{{ creator.position }}</span><span v-if="creator?.role && chat.me.roles?.[creator.role]">{{ chat.me.roles[creator.role] }}</span></section>
@@ -955,7 +961,7 @@ onBeforeUnmount(() => {
           :key="taskId"
           :task-id="taskId"
           :target-message-id="
-            chat.requestedTaskMessageId
+            targetMessageId || chat.requestedTaskMessageId
           "
           :mobile="mobile"
           class="task-discussion"

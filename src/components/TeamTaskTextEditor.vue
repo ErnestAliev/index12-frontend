@@ -4,7 +4,7 @@ import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useTeamSlash } from '@/composables/useTeamSlash';
 import TeamSlashMenu from './TeamSlashMenu.vue';
 const props = defineProps({ modelValue: String, taskId: String, busy: Boolean, error: String });
-const emit = defineEmits(['update:modelValue','save']);
+const emit = defineEmits(['update:modelValue','save','references']);
 const root = ref(null), field = ref(null);
 const slash = useTeamSlash({
   field: () => field.value,
@@ -13,6 +13,7 @@ const slash = useTeamSlash({
   enabled: () => !props.busy,
   taskId: () => props.taskId,
 });
+watch(() => slash.partyReferences, value => emit('references', value));
 let layoutFrame;
 function fitEditor() {
   cancelAnimationFrame(layoutFrame);
