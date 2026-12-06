@@ -19,6 +19,7 @@ import TransferPopup from "./TransferPopup.vue";
 import TeamOperationShare from "./TeamOperationShare.vue";
 import { operationHistoryKey } from '@/composables/operationHistoryContext';
 import UiIcon from "./UiIcon.vue";
+import BaseSelect from "./BaseSelect.vue";
 const props = defineProps({
   type: String,
   messageId: String,
@@ -30,6 +31,12 @@ const chat = useTeamChatStore(),
   keyboard = useInputModality();
 const main = useMainStore();
 const ownerEditor = !!(props.messageId || props.operationId) && chat.me?.owner === true;
+const editing = !!(props.messageId || props.operationId);
+const selectedTaskId = ref(props.taskId || null), taskChoices = ref([]);
+const taskOptions = computed(() => [
+  { value:null, label:'Без задачи' },
+  ...taskChoices.value.map(task => ({ value:task._id, label:task.description || 'Задача' })),
+]);
 const workspaceId = String(chat.me?.workspaceId || "");
 const actorId = chat.me?.actorId;
 provide(operationHistoryKey, { messageId: props.messageId });
@@ -140,12 +147,17 @@ async function load() {
       if (active) {
         operation.value = data.operation;
         operationSnapshot.value = data.snapshot;
+        selectedTaskId.value = data.task?._id || null;
+        taskChoices.value = data.task ? [data.task] : [];
         ready.value = true;
       }
     } else {
-      const { data } = await teamApi.get("/finance/options");
+      const [{ data }, { data: taskData }] = await Promise.all([
+        teamApi.get("/finance/options"), teamApi.get("/tasks"),
+      ]);
       if (active) {
         Object.assign(store, data);
+        taskChoices.value = taskData.tasks;
         ready.value = true;
       }
     }
@@ -210,7 +222,7 @@ async function submit(payload) {
       date: dateValue,
       type: props.type,
       requestId,
-      ...(props.taskId ? { taskId: props.taskId } : {}),
+      ...(selectedTaskId.value ? { taskId: selectedTaskId.value } : {}),
     });
   } finally {
     busy.value = false;
@@ -264,8 +276,13 @@ onBeforeUnmount(() => {
           :disabled="busy"
           @click="close"
         >
-          <UiIcon name="close" /></button></template
-    ></component>
+          <UiIcon name="close" /></button></template>
+      <template #task-field>
+        <div class="input-spacing operation-task-field">
+          <BaseSelect v-model="selectedTaskId" :options="taskOptions" searchable hide-selected-label label="Задача" placeholder="Выбрать задачу" :disabled="busy || editing" />
+        </div>
+      </template>
+    </component>
     <div v-else-if="ready" class="finance-loading">
       <TeamOperationShare
         :message="{ operationShare: { ...operationSnapshot, mode: 'table' } }"

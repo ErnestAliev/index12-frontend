@@ -914,6 +914,7 @@ const handleMainAction = async () => {
           <ul v-if="showCategorySuggestions && categorySuggestionsList.length" class="bank-suggestions-list"><li v-for="(c, i) in categorySuggestionsList" :key="i" @mousedown.prevent="selectCategorySuggestion(c)">{{ c.name }}</li></ul>
       </div>
       <SubcategorySelect hide-selected-label v-model="selectedSubcategoryId" :disabled="isReadOnly || isProtectedMode" />
+      <slot name="task-field" />
       <textarea v-model="comment" class="operation-comment" placeholder="Комментарий" aria-label="Комментарий к доходу" maxlength="10000" rows="1" :disabled="isReadOnly"></textarea>
       <OperationDetails v-model="description" :operation="props.operationToEdit" :disabled="isReadOnly" @navigate="emit('close')" />
 

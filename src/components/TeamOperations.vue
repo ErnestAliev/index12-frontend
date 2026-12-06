@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
 import { teamApi, teamError, useTeamChatStore } from '@/stores/teamChatStore';
 import { localDay } from '@/utils/teamTasks';
 import UiIcon from './UiIcon.vue';
@@ -8,6 +8,7 @@ import TeamFinanceDialog from './TeamFinanceDialog.vue';
 const chat = useTeamChatStore();
 const filterPanelId = useId(), filterPanel = ref(null), filterButton = ref(null), allTotal = ref(0);
 const root = ref(null), filtersOpen = ref(false), view = ref('list'), rows = ref([]), total = ref(0), nextOffset = ref(null), loading = ref(false), error = ref(''), opened = ref(null);
+const createOpen = ref(false), createControls = ref(null), createButton = ref(null), createChoices = ref(null), createPanelId = useId();
 const facets = ref({ projects:[], people:[], accounts:[], categories:[], parties:[] });
 const defaults = () => ({ q:'', type:'', phase:'', person:'', projectId:'', accountId:'', categoryId:'', party:'', from:'', to:'' });
 const filters = reactive(defaults());
@@ -50,17 +51,29 @@ watch([scope,canReadAll],() => {
     for (const key of Object.keys(defaults())) if (typeof saved.filters?.[key] === 'string') filters[key] = saved.filters[key];
   } catch { /* Optional preferences. */ }
   if (!canReadAll.value) filters.person = '';
-  hydrating = false; rows.value = []; total.value = 0; allTotal.value = 0; nextOffset.value = null; opened.value = null;
+  hydrating = false; rows.value = []; total.value = 0; allTotal.value = 0; nextOffset.value = null; opened.value = null; createOpen.value = false;
   void load();
 },{immediate:true});
 watch(() => chat.state,() => { if (!loading.value && !opened.value) schedule(); });
 function openOperation(row) { opened.value = { messageId:row.messageId || undefined, operationId:row.operationId }; }
 function closeOperation() { opened.value = null; void load(); }
+async function toggleCreate() {
+  createOpen.value = !createOpen.value;
+  if (createOpen.value) {
+    filtersOpen.value = false;
+    await nextTick(); createChoices.value?.querySelector('button')?.focus({preventScroll:true});
+  }
+}
+function closeCreate() { createOpen.value = false; createButton.value?.focus({preventScroll:true}); }
+function createOperation(type) { createOpen.value = false; opened.value = {type}; }
 function source(row) {
   chat.selectSection('messages'); chat.requestedTaskId = row.taskId; chat.requestedTaskMessageId = row.taskId ? row.messageId : null; chat.requestedMessageId = row.taskId ? null : row.messageId;
 }
 function closeFilters() { filtersOpen.value = false; filterButton.value?.focus({preventScroll:true}); }
-function outside(event) { if (!filterPanel.value?.contains(event.target) && !filterButton.value?.contains(event.target)) filtersOpen.value = false; }
+function outside(event) {
+  if (!filterPanel.value?.contains(event.target) && !filterButton.value?.contains(event.target)) filtersOpen.value = false;
+  if (!createControls.value?.contains(event.target)) createOpen.value = false;
+}
 onMounted(() => {
   document.addEventListener('pointerdown',outside);
   clock = setInterval(() => { const value = localDay(); if (value !== currentDay) { currentDay = value; void load(); } },60000);
@@ -104,7 +117,15 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
       <p v-if="!rows.length" class="operation-empty" role="status">{{ loading ? 'Загрузка операций…' : 'Операций нет' }}</p>
       <button v-if="nextOffset !== null" type="button" class="operation-more" :disabled="loading" @click="load(true)">{{ loading ? 'Загрузка…' : 'Показать ещё' }}</button>
     </div>
-    <TeamFinanceDialog v-if="opened" :message-id="opened.messageId" :operation-id="opened.operationId" @close="closeOperation" />
+    <div ref="createControls" class="operation-create" @keydown.esc.stop.prevent="closeCreate">
+      <div v-if="createOpen" :id="createPanelId" ref="createChoices" class="operation-create-choices" role="group" aria-label="Создать операцию">
+        <button type="button" @click="createOperation('income')"><UiIcon name="plus" /><span>Создать доход</span></button>
+        <button type="button" @click="createOperation('expense')"><UiIcon name="minus" /><span>Создать расход</span></button>
+        <button type="button" @click="createOperation('transfer')"><UiIcon name="transfer" /><span>Создать перевод</span></button>
+      </div>
+      <button ref="createButton" type="button" class="operation-create-button" aria-label="Создать операцию" :aria-expanded="createOpen" :aria-controls="createPanelId" @click="toggleCreate"><UiIcon :name="createOpen ? 'close' : 'plus'" /></button>
+    </div>
+    <TeamFinanceDialog v-if="opened" :type="opened.type" :message-id="opened.messageId" :operation-id="opened.operationId" @close="closeOperation" />
   </section>
 </template>
 <style scoped>
@@ -124,7 +145,14 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
 .operation-period input { text-align:center; }
 .operation-period input::-webkit-date-and-time-value { text-align:center; }
 .team-operations .operation-reset,.team-operations .operation-more { padding:6px 8px;min-height:36px;border:0;background:transparent;color:var(--codex-pane-accent);font:inherit;cursor:pointer; }
-.operations-scroll { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px max(8px,var(--safe-area-right,0px)) var(--safe-bottom-controls,12px) max(8px,var(--safe-area-left,0px)); }
+.operations-scroll { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px max(8px,var(--safe-area-right,0px)) calc(64px + var(--safe-bottom-controls,12px)) max(8px,var(--safe-area-left,0px)); }
+.operation-create { position:absolute;z-index:15;right:max(12px,var(--safe-area-right,0px));bottom:var(--safe-bottom-controls,12px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100% - 24px); }
+.team-operations .operation-create-button { display:grid;place-items:center;flex:none;width:44px;height:44px;min-height:44px;padding:0;border:1px solid var(--codex-pane-border);border-radius:50%;background:var(--codex-pane-accent);color:var(--codex-pane-bg);cursor:pointer;box-shadow:0 2px 8px #0002; }
+.operation-create-button .ui-icon { width:22px;height:22px; }
+.operation-create-choices { max-width:100%;padding:4px;border:1px solid var(--codex-pane-border);border-radius:8px;background:var(--codex-pane-surface);box-shadow:0 4px 18px #0003; }
+.team-operations .operation-create-choices button { display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-text);font:inherit;text-align:left;cursor:pointer; }
+.operation-create-choices button:hover { background:var(--codex-pane-bg); }
+.operation-create-choices .ui-icon { flex:none;width:18px;height:18px; }
 .operation-list { display:grid;gap:4px; }
 .operation-line,.operation-tile { --operation-color:var(--codex-pane-muted);border:1px solid color-mix(in srgb,var(--operation-color) 30%,var(--codex-pane-border));border-left:2px solid var(--operation-color);border-radius:5px;background:color-mix(in srgb,var(--operation-color) 8%,var(--codex-pane-surface)); }
 [data-type=income] { --operation-color:var(--op-income-color,#34c759);--operation-plan-color:#34c759; }

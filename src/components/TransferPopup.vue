@@ -676,6 +676,7 @@ const closePopup = () => { emit('close'); };
         <BaseSelect hide-selected-label :model-value="categoryId" :options="categoryOptions" placeholder="Категория" label="Категория" :disabled="isReadOnly" @update:model-value="changeCategory" />
       </div>
       <SubcategorySelect hide-selected-label v-model="subcategoryId" :disabled="isReadOnly" />
+      <slot name="task-field" />
 
       <div v-if="isWithdrawal" class="input-spacing">
         <BaseSelect hide-selected-label searchable allow-custom v-model="withdrawalRecipient" :options="recipientOptions.map(name => ({ value: name, label: name }))" label="Получатель средств" placeholder="Получатель средств" :disabled="isReadOnly" />

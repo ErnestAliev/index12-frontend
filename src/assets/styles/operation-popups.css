@@ -112,8 +112,8 @@
 :root .financial-operation-popup.financial-operation-popup {
   --operation-field-size: 14px;
   --operation-secondary-size: 12px;
-  --operation-field-height: 44px;
-  --operation-field-padding: 12px;
+  --operation-field-height: 36px;
+  --operation-field-padding: 10px;
   box-sizing: border-box;
   width: min(440px, 100%);
   min-width: 0;
@@ -209,7 +209,7 @@
   font-size: var(--operation-secondary-size);
   line-height: 16px;
 }
-:root .financial-operation-popup.financial-operation-popup .input-spacing { margin-bottom: 8px; }
+:root .financial-operation-popup.financial-operation-popup .input-spacing { margin-bottom: 6px; }
 :root .financial-operation-popup.financial-operation-popup .operation-comment {
   box-sizing: border-box;
   display: block;
@@ -219,7 +219,7 @@
   min-height: var(--operation-field-height);
   max-height: 140px;
   margin: 0 0 4px;
-  padding: 10px var(--operation-field-padding);
+  padding: 6px var(--operation-field-padding);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-background-soft);
@@ -231,6 +231,11 @@
   line-height: 20px;
 }
 :root .financial-operation-popup.financial-operation-popup :is(.operation-details-toggle, .operation-description-edit) { min-height: 44px; }
+:root .financial-operation-popup.financial-operation-popup .operation-details > textarea {
+  min-height: 52px;
+  padding: 6px var(--operation-field-padding);
+  font-size: var(--operation-field-size);
+}
 :root .financial-operation-popup.financial-operation-popup .transfer-modes { display: flex; flex: none; gap: 2px; padding: 0; background: transparent; }
 :root .financial-operation-popup.financial-operation-popup .transfer-modes button {
   display: grid;
