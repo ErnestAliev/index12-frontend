@@ -46,6 +46,7 @@ import TeamChatAddMenu from "./TeamChatAddMenu.vue";
 import TeamApprovalDialog from './TeamApprovalDialog.vue';
 import TeamApprovalMessage from './TeamApprovalMessage.vue';
 import TeamTaskCover from "./TeamTaskCover.vue";
+import TeamAttentionReceipt from "./TeamAttentionReceipt.vue";
 import TeamMessageMenu from "./TeamMessageMenu.vue";
 import TeamReplyQuote from "./TeamReplyQuote.vue";
 import TeamChatDialog from "./TeamChatDialog.vue";
@@ -455,7 +456,7 @@ function scheduleOriginalRead() {
       dialog = element?.closest("dialog");
     if (quoteView.value?._id === id && canSeeChatMessage(element, dialog))
       void teamApi
-        .post("/messages/read", { ids: [id], visibilityConfirmed: true })
+        .post("/messages/read", { ids: [id], versions: { [id]: quoteView.value.contentVersion || 0 }, visibilityConfirmed: true })
         .catch(() => {});
   }, 200);
 }
@@ -878,6 +879,7 @@ function scheduleReads() {
     try {
       await teamApi.post("/messages/read", {
         ids: rows.map((m) => m._id),
+        versions: Object.fromEntries(rows.map(m => [m._id, m.contentVersion || 0])),
         visibilityConfirmed: true,
       });
     } catch {
@@ -1337,6 +1339,7 @@ watch(
                   Повторить отправку
                 </button>
               </div>
+              <TeamAttentionReceipt v-if="m.kind !== 'task' && !m._delivery" type="message" :source-id="m._id" :revision="m.contentVersion || 0" :receipt="m.attentionReceipt" @updated="m.attentionReceipt = $event" />
               <footer v-if="m.kind !== 'task'" class="team-message-meta">
                 <div v-if="m.reactions?.length" class="team-reactions">
                   <button

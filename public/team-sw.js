@@ -61,6 +61,8 @@ self.addEventListener("push", (event) => {
         icon: "/chat-192.png",
         badge: "/chat-badge.png",
         tag: data.tag,
+        renotify: data.attention === true,
+        requireInteraction: data.attention === true,
         data: {
           url: url.href,
           workspaceId: data.workspaceId,

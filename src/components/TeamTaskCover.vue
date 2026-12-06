@@ -5,6 +5,7 @@ import { useTaskContextMenu } from "@/composables/useTaskContextMenu";
 import { useChatTransfer } from '@/composables/useChatTransfer';
 import UiIcon from "./UiIcon.vue";
 import './teamTaskStatus.css';
+import TeamAttentionReceipt from "./TeamAttentionReceipt.vue";
 import LinkedText from './LinkedText.vue';
 import TeamTaskMenu from "./TeamTaskMenu.vue";
 import { taskDate, isSelfAssignedTask } from "@/utils/teamTasks";
@@ -115,6 +116,7 @@ async function done() {
         ></span
       >
     </div>
+    <TeamAttentionReceipt type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event" />
     <TeamTaskMenu
       v-if="menu"
       :task="task"

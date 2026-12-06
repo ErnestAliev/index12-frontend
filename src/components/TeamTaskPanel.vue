@@ -22,6 +22,8 @@ import {
 import UiIcon from "./UiIcon.vue";
 import { useTeamTaskDeadline } from '@/composables/useTeamTaskDeadline';
 import TeamChatConversation from "./TeamChatConversation.vue";
+import TeamAttentionReceipt from "./TeamAttentionReceipt.vue";
+import { canSeeChatMessage } from "@/utils/teamMessageVisibility";
 import TeamTaskMenu from "./TeamTaskMenu.vue";
 import TeamMediaPreview from "./TeamMediaPreview.vue";
 import { useTeamMedia } from "@/composables/useTeamMedia";
@@ -75,7 +77,21 @@ const draft = ref(blank()),
   uploading = ref(false),
   field = ref(null),
   fileInput = ref(null);
-const descriptionReferences = ref([]);
+const descriptionReferences = ref([]), taskReadTarget = ref(null), taskRoot = ref(null);
+const taskReadVersions = new Set();
+let taskReadTimer;
+async function recordTaskRead() {
+  const row = task.value;
+  if (props.creating || !props.threadActive || !row || row.creatorId === chat.me?.actorId || editing.value || preview.value || menuTask.value || confirmDelete.value || !canSeeChatMessage(taskReadTarget.value, taskRoot.value)) return;
+  const id = row._id, revision = row.version || 0;
+  const key = id + ":" + revision;
+  if (taskReadVersions.has(key)) return;
+  taskReadVersions.add(key);
+  try {
+    const { data } = await teamApi.post(`/attention/task/${id}/read`, { revision, visibilityConfirmed: true });
+    if (task.value?._id === id && (task.value.version || 0) === revision) task.value.attentionReceipt = data.attentionReceipt;
+  } catch { taskReadVersions.delete(key); }
+}
 const invoiceChip = ref(null), invoiceChipWidth = ref(0), descriptionScrollTop = ref(0);
 const invoiceCommandLimitError = 'С командой описание должно быть не длиннее 10 000 символов.';
 const invoiceDraft = computed(() => splitTaskInvoiceCommand(draft.value.description));
@@ -578,12 +594,14 @@ watch(
   { immediate: true },
 );
 onMounted(() => {
+  taskReadTimer = setInterval(recordTaskRead, 1000);
   window.addEventListener('index12:prepare-update',prepareUpdate);
   viewport();
   window.visualViewport?.addEventListener("resize", viewport);
   window.addEventListener("resize", viewport);
 });
 onBeforeUnmount(() => {
+  clearInterval(taskReadTimer);
   window.removeEventListener('index12:prepare-update',prepareUpdate);
   generation++;
   detailAnimation?.cancel();
@@ -594,6 +612,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section
+    ref="taskRoot"
     class="task-panel"
     :data-keyboard="keyboard"
     :class="{
@@ -911,8 +930,9 @@ onBeforeUnmount(() => {
               <div class="task-project-meta"><span class="task-meta-label">Проект:</span><button type="button" class="task-meta-link" :aria-expanded="editing === 'project'" :disabled="busy || !canEdit" :title="projectName" aria-label="Изменить проект задачи" @click="toggleField('project')">{{ projectName }}</button><span class="task-meta-divider" aria-hidden="true">/</span><span class="task-party-picker" :title="partyName" :class="{ 'is-disabled': busy || !canEdit }"><span>{{ partyName }}</span><select :value="task.party ? task.party.kind + ':' + task.party.id : ''" aria-label="Контрагент задачи" :disabled="busy || !canEdit" @change="chooseParty($event.target.value)"><option value="">Без контрагента</option><option v-if="task.party && !chat.taskOptions.parties.some(party => party.kind === task.party.kind && party.id === task.party.id)" :value="task.party.kind + ':' + task.party.id">{{ partyName }}</option><option v-for="party in chat.taskOptions.parties" :key="party.kind + ':' + party.id" :value="party.kind + ':' + party.id">{{ party.name }}</option></select></span></div>
             </div>
             <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :task-id="taskId" :busy="busy" :error="error" @references="descriptionReferences = $event" @save="saveDescription" />
-            <div v-else class="task-description" :role="canEdit ? 'button' : undefined" :tabindex="canEdit ? 0 : undefined" @click="editDescription" @keydown.enter.self.prevent="editDescription" @keydown.space.self.prevent="editDescription"><LinkedText :text="task.description" /></div>
+            <div v-else ref="taskReadTarget" class="task-description" :role="canEdit ? 'button' : undefined" :tabindex="canEdit ? 0 : undefined" @click="editDescription" @keydown.enter.self.prevent="editDescription" @keydown.space.self.prevent="editDescription"><LinkedText :text="task.description" /></div>
           </div>
+          <TeamAttentionReceipt v-if="!editing" type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event" />
           <section v-if="editing === 'from'" class="task-author-details" aria-label="Автор задачи"><strong>{{ creator?.name || task.creatorName }}</strong><span v-if="creator?.position">{{ creator.position }}</span><span v-if="creator?.role && chat.me.roles?.[creator.role]">{{ chat.me.roles[creator.role] }}</span></section>
           <TeamTaskProjectPicker v-if="editing === 'project'" :selected="task.projectId" :disabled="busy" @select="chooseProject" />
           <TeamTaskRecipientPicker
