@@ -13,6 +13,7 @@ const defaults = () => ({ q:'', type:'', phase:'', person:'', projectId:'', acco
 const filters = reactive(defaults());
 const activeFilters = computed(() => Object.entries(filters).some(([key,value]) => key !== 'q' && value));
 const scope = computed(() => `${chat.me?.workspaceId || ''}:${chat.me?.actorId || ''}`);
+const canReadAll = computed(() => chat.me?.owner === true || chat.me?.role === 'director');
 const types = { income:'Доход', expense:'Расход', transfer:'Перевод' };
 const field = (row, label) => row.financeOperation.rows.find(item => item.label === label)?.value || '';
 const detail = row => row.financeOperation.type === 'transfer' ? [field(row,'Счёт списания'),field(row,'Счёт зачисления')].filter(Boolean).join(' → ') || 'Перевод' : [field(row,'Категория'),field(row,'Подкатегория')].filter(Boolean).join(' → ') || row.financeOperation.description || types[row.financeOperation.type];
@@ -28,7 +29,7 @@ async function load(append = false) {
   const request = controller = new AbortController(), ticket = ++generation;
   loading.value = true; error.value = '';
   try {
-    const {data} = await teamApi.get('/operations',{params:{...filters,offset:append ? nextOffset.value : 0,limit:80},signal:request.signal});
+    const {data} = await teamApi.get('/operations',{params:{...filters,person:canReadAll.value ? filters.person : '',offset:append ? nextOffset.value : 0,limit:80},signal:request.signal});
     if (disposed || ticket !== generation) return;
     rows.value = append ? [...new Map([...rows.value,...data.operations].map(row => [row.operationId,row])).values()] : data.operations;
     total.value = data.total; allTotal.value = data.allTotal ?? data.total; nextOffset.value = data.nextOffset; facets.value = {...facets.value,...data.facets};
@@ -41,13 +42,14 @@ function schedule() {
 }
 watch(filters,() => { if (!hydrating) { remember(); rows.value = []; nextOffset.value = null; total.value = 0; schedule(); } },{deep:true,flush:'sync'});
 watch(view,remember);
-watch(scope,() => {
+watch([scope,canReadAll],() => {
   hydrating = true; view.value = 'list'; Object.assign(filters,defaults());
   try {
     const saved = JSON.parse(localStorage.getItem('index12-operations:'+scope.value) || '{}');
     if (['list','tiles'].includes(saved.view)) view.value = saved.view;
     for (const key of Object.keys(defaults())) if (typeof saved.filters?.[key] === 'string') filters[key] = saved.filters[key];
   } catch { /* Optional preferences. */ }
+  if (!canReadAll.value) filters.person = '';
   hydrating = false; rows.value = []; total.value = 0; allTotal.value = 0; nextOffset.value = null; opened.value = null;
   void load();
 },{immediate:true});
@@ -78,7 +80,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
       <label>Вид<select v-model="filters.type" class="ui-select"><option value="">Все операции</option><option v-for="(label,key) in types" :key="key" :value="key">{{ label }}</option></select></label>
       <label>План / факт<select v-model="filters.phase" class="ui-select"><option value="">План и факт</option><option value="plan">План</option><option value="fact">Факт</option></select></label>
       <label>Проект<select v-model="filters.projectId" class="ui-select"><option value="">Все проекты</option><option value="__none__">Без проекта</option><option v-for="item in facets.projects" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
-      <label>Кто создал<select v-model="filters.person" class="ui-select"><option value="">Все сотрудники</option><option v-for="item in facets.people" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+      <label v-if="canReadAll">Кто создал<select v-model="filters.person" class="ui-select"><option value="">Все сотрудники</option><option v-for="item in facets.people" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
       <label>Счёт<select v-model="filters.accountId" class="ui-select"><option value="">Все счета</option><option v-for="item in facets.accounts" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
       <label>Контрагент<select v-model="filters.party" class="ui-select"><option value="">Все контрагенты</option><option v-for="item in facets.parties" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
       <label>Категория<select v-model="filters.categoryId" class="ui-select"><option value="">Все категории</option><option v-for="item in facets.categories" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
