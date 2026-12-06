@@ -22,13 +22,14 @@ import UiIcon from "./UiIcon.vue";
 const props = defineProps({
   type: String,
   messageId: String,
+  operationId: String,
   taskId: String,
 });
 const emit = defineEmits(["close"]);
 const chat = useTeamChatStore(),
   keyboard = useInputModality();
 const main = useMainStore();
-const ownerEditor = !!props.messageId && chat.me?.owner === true;
+const ownerEditor = !!(props.messageId || props.operationId) && chat.me?.owner === true;
 const workspaceId = String(chat.me?.workspaceId || "");
 const actorId = chat.me?.actorId;
 provide(operationHistoryKey, { messageId: props.messageId });
@@ -113,9 +114,9 @@ let active = true,
 async function load() {
   error.value = "";
   try {
-    if (props.messageId) {
+    if (props.messageId || props.operationId) {
       const { data } = await teamApi.get(
-        `/finance/messages/${props.messageId}/operation`,
+        props.messageId ? `/finance/messages/${props.messageId}/operation` : `/finance/operations/${props.operationId}/operation`,
       );
       if (!active) return;
       if (ownerEditor) {
@@ -166,7 +167,7 @@ async function submit(payload) {
   if (busy.value) return;
   busy.value = true;
   try {
-    if (props.messageId) {
+    if (props.messageId || props.operationId) {
       checkOwner();
       if (operationType.value === "income") {
         const ownerKey = payload.companyId
@@ -190,10 +191,12 @@ async function submit(payload) {
       await main.updateOperation(operation.value._id, data, {
         originalOperation: operation.value,
       });
-      try {
-        const { data: refreshed } = await teamApi.get(`/messages/${props.messageId}`);
-        chat.mergeMessage(refreshed.message);
-      } catch { /* The operation is saved; the chat stream will refresh the card. */ }
+      if (props.messageId) {
+        try {
+          const { data: refreshed } = await teamApi.get(`/messages/${props.messageId}`);
+          chat.mergeMessage(refreshed.message);
+        } catch { /* The operation is saved; the chat stream will refresh the card. */ }
+      }
       return;
     }
     const chosen = new Date(payload.date);
@@ -240,7 +243,7 @@ onBeforeUnmount(() => {
     class="team-finance-dialog"
     :style="viewport"
     :class="{ 'keyboard-navigation': keyboard }"
-    :aria-label="messageId ? 'Операция' : 'Новая операция'"
+    :aria-label="messageId || operationId ? 'Операция' : 'Новая операция'"
     @cancel.prevent="close"
     @keydown.stop
   >
