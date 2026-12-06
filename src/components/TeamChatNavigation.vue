@@ -48,6 +48,7 @@ const sections = computed(() => [
     : [
         { value: "messages", label: "Чат" },
         { value: "tasks", label: "Задачи" },
+        { value: "operations", label: "Операции" },
         { value: "files", label: "Файлы" },
       ]),
   {

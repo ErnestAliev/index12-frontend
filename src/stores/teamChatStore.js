@@ -293,7 +293,7 @@ export const useTeamChatStore = defineStore("teamChat", () => {
       me.value = data.identity;
       if (
         me.value.permissions?.access?.chat === false &&
-        ["messages", "tasks", "files"].includes(tab.value)
+        ["messages", "tasks", "operations", "files"].includes(tab.value)
       ) {
         tab.value = "mcp";
         requestedTaskId.value = null;

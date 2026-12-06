@@ -1,0 +1,147 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { teamApi, teamError, useTeamChatStore } from '@/stores/teamChatStore';
+import { localDay } from '@/utils/teamTasks';
+import UiIcon from './UiIcon.vue';
+import TeamFinanceMessage from './TeamFinanceMessage.vue';
+import TeamFinanceDialog from './TeamFinanceDialog.vue';
+const chat = useTeamChatStore();
+const root = ref(null), filtersOpen = ref(false), view = ref('list'), rows = ref([]), total = ref(0), nextOffset = ref(null), loading = ref(false), error = ref(''), opened = ref(null);
+const facets = ref({ projects:[], people:[], accounts:[], categories:[], parties:[] });
+const defaults = () => ({ q:'', type:'', phase:'', person:'', projectId:'', accountId:'', categoryId:'', party:'', from:'', to:'' });
+const filters = reactive(defaults());
+const activeFilters = computed(() => Object.entries(filters).some(([key,value]) => key !== 'q' && value));
+const scope = computed(() => `${chat.me?.workspaceId || ''}:${chat.me?.actorId || ''}`);
+const types = { income:'Доход', expense:'Расход', transfer:'Перевод' };
+const field = (row, label) => row.financeOperation.rows.find(item => item.label === label)?.value || '';
+const detail = row => row.financeOperation.type === 'transfer' ? [field(row,'Счёт списания'),field(row,'Счёт зачисления')].filter(Boolean).join(' → ') || 'Перевод' : [field(row,'Категория'),field(row,'Подкатегория')].filter(Boolean).join(' → ') || row.financeOperation.description || types[row.financeOperation.type];
+const compactMoney = row => `${row.financeOperation.type === 'income' ? '+' : row.financeOperation.type === 'expense' ? '−' : ''}${new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1}).format(Math.abs(row.financeOperation.amount))} ₸`;
+const fullMoney = row => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(row.financeOperation.amount)+' ₸';
+const day = value => value?.split('-').reverse().join('.') || '—';
+let controller, timer, clock, generation = 0, disposed = false, hydrating = false, currentDay = localDay();
+function remember() {
+  try { localStorage.setItem('index12-operations:'+scope.value,JSON.stringify({ view:view.value, filters:{...filters} })); } catch { /* Optional preferences. */ }
+}
+async function load(append = false) {
+  clearTimeout(timer); controller?.abort();
+  const request = controller = new AbortController(), ticket = ++generation;
+  loading.value = true; error.value = '';
+  try {
+    const {data} = await teamApi.get('/operations',{params:{...filters,offset:append ? nextOffset.value : 0,limit:80},signal:request.signal});
+    if (disposed || ticket !== generation) return;
+    rows.value = append ? [...new Map([...rows.value,...data.operations].map(row => [row.operationId,row])).values()] : data.operations;
+    total.value = data.total; nextOffset.value = data.nextOffset; facets.value = {...facets.value,...data.facets};
+  } catch(e) { if (!disposed && ticket === generation && !request.signal.aborted) error.value = teamError(e); }
+  finally { if (!disposed && ticket === generation) loading.value = false; }
+}
+function schedule() {
+  clearTimeout(timer); controller?.abort(); ++generation; loading.value = true;
+  timer = setTimeout(() => load(),200);
+}
+watch(filters,() => { if (!hydrating) { remember(); rows.value = []; nextOffset.value = null; total.value = 0; schedule(); } },{deep:true,flush:'sync'});
+watch(view,remember);
+watch(scope,() => {
+  hydrating = true; view.value = 'list'; Object.assign(filters,defaults());
+  try {
+    const saved = JSON.parse(localStorage.getItem('index12-operations:'+scope.value) || '{}');
+    if (['list','tiles'].includes(saved.view)) view.value = saved.view;
+    for (const key of Object.keys(defaults())) if (typeof saved.filters?.[key] === 'string') filters[key] = saved.filters[key];
+  } catch { /* Optional preferences. */ }
+  hydrating = false; rows.value = []; total.value = 0; nextOffset.value = null; opened.value = null;
+  void load();
+},{immediate:true});
+watch(() => chat.state,() => { if (!loading.value && !opened.value) schedule(); });
+function closeOperation() { opened.value = null; void load(); }
+function source(row) {
+  chat.selectSection('messages'); chat.requestedTaskId = row.taskId; chat.requestedTaskMessageId = row.taskId ? row.messageId : null; chat.requestedMessageId = row.taskId ? null : row.messageId;
+}
+function outside(event) { if (!root.value?.querySelector('.operation-filter-control')?.contains(event.target)) filtersOpen.value = false; }
+onMounted(() => {
+  document.addEventListener('pointerdown',outside);
+  clock = setInterval(() => { const value = localDay(); if (value !== currentDay) { currentDay = value; void load(); } },60000);
+});
+onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clearTimeout(timer); clearInterval(clock); document.removeEventListener('pointerdown',outside); });
+</script>
+<template>
+  <section ref="root" class="team-operations" aria-label="Операции рабочего чата">
+    <header class="operations-toolbar">
+      <input v-model="filters.q" type="search" maxlength="300" placeholder="Поиск операций" aria-label="Поиск операций" />
+      <span class="operation-count" aria-live="polite">{{ total }}</span>
+      <div class="operation-filter-control">
+        <button type="button" class="operation-tool" :class="{active:activeFilters}" aria-label="Фильтры операций" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><UiIcon name="filter" /></button>
+        <section v-if="filtersOpen" class="operation-filters" aria-label="Фильтры операций" @keydown.esc.stop.prevent="filtersOpen = false">
+          <label>Вид<select v-model="filters.type" class="ui-select"><option value="">Все операции</option><option v-for="(label,key) in types" :key="key" :value="key">{{ label }}</option></select></label>
+          <label>План / факт<select v-model="filters.phase" class="ui-select"><option value="">План и факт</option><option value="plan">План</option><option value="fact">Факт</option></select></label>
+          <label>Проект<select v-model="filters.projectId" class="ui-select"><option value="">Все проекты</option><option value="__none__">Без проекта</option><option v-for="item in facets.projects" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
+          <label>Кто создал<select v-model="filters.person" class="ui-select"><option value="">Все сотрудники</option><option v-for="item in facets.people" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+          <label>Счёт<select v-model="filters.accountId" class="ui-select"><option value="">Все счета</option><option v-for="item in facets.accounts" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
+          <label>Контрагент<select v-model="filters.party" class="ui-select"><option value="">Все контрагенты</option><option v-for="item in facets.parties" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+          <label>Категория<select v-model="filters.categoryId" class="ui-select"><option value="">Все категории</option><option v-for="item in facets.categories" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
+          <div class="operation-period"><label>С даты<input v-model="filters.from" type="date" /></label><label>По дату<input v-model="filters.to" type="date" /></label></div>
+          <button type="button" class="operation-reset" @click="Object.assign(filters,defaults())">Сбросить фильтры</button>
+        </section>
+      </div>
+      <button type="button" class="operation-tool" :aria-pressed="view === 'list'" aria-label="Список операций" @click="view = 'list'"><UiIcon name="list" /></button>
+      <button type="button" class="operation-tool" :aria-pressed="view === 'tiles'" aria-label="Плитки операций" @click="view = 'tiles'"><UiIcon name="grid" /></button>
+    </header>
+    <div v-if="error" class="operation-error" role="alert">{{ error }}<button type="button" @click="load()">Повторить</button></div>
+    <div class="operations-scroll" :aria-busy="loading">
+      <div v-if="view === 'list'" class="operation-list">
+        <button v-for="row in rows" :key="row.operationId" type="button" class="operation-line" :data-type="row.financeOperation.type" :aria-label="`${types[row.financeOperation.type]}: ${fullMoney(row)}, ${day(row.date)}, ${row.phase === 'plan' ? 'план' : 'факт'}, ${detail(row)}`" @click="opened = row.messageId">
+          <time :datetime="row.date">{{ day(row.date) }}</time><span class="operation-phase" :data-phase="row.phase">{{ row.phase === 'plan' ? 'ПЛАН' : 'ФАКТ' }}</span><strong :title="fullMoney(row)">{{ compactMoney(row) }}</strong><span class="operation-line-text" :title="detail(row)">{{ detail(row) }}</span>
+        </button>
+      </div>
+      <div v-else class="operation-tiles">
+        <article v-for="row in rows" :key="row.operationId" class="operation-tile" :data-type="row.financeOperation.type">
+          <header><span :title="row.creatorName">{{ row.creatorName }}</span><time :datetime="row.date">{{ day(row.date) }}</time><span class="operation-phase" :data-phase="row.phase">{{ row.phase === 'plan' ? 'ПЛАН' : 'ФАКТ' }}</span></header>
+          <TeamFinanceMessage :message="{...row,_id:row.messageId,authorName:row.creatorName}" @open="opened = $event" />
+          <button type="button" class="operation-source" :title="row.taskName || 'Общий чат'" @click="source(row)"><UiIcon :name="row.taskId ? 'check' : 'chat'" />{{ row.taskId ? 'В задачу' : 'В чат' }}</button>
+        </article>
+      </div>
+      <p v-if="!rows.length" class="operation-empty" role="status">{{ loading ? 'Загрузка операций…' : 'Операций нет' }}</p>
+      <button v-if="nextOffset !== null" type="button" class="operation-more" :disabled="loading" @click="load(true)">{{ loading ? 'Загрузка…' : 'Показать ещё' }}</button>
+    </div>
+    <TeamFinanceDialog v-if="opened" :message-id="opened" @close="closeOperation" />
+  </section>
+</template>
+<style scoped>
+.team-operations { position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;font-size:13px; }
+.operations-toolbar { display:flex;align-items:center;flex:none;gap:4px;padding:6px max(8px,var(--safe-area-right,0px)) 6px max(8px,var(--safe-area-left,0px));border-bottom:1px solid var(--codex-pane-border); }
+.operations-toolbar > input { flex:1;min-width:0;width:100%;min-height:34px;padding:4px 6px;border:0;border-radius:5px;background:var(--codex-pane-surface);color:var(--codex-pane-text);font:inherit;font-size:14px; }
+.operation-count { flex:none;padding:0 4px;color:var(--codex-pane-muted);font-size:11px; }
+.team-operations .operation-tool { display:grid;place-items:center;width:32px;height:34px;min-height:34px;flex:none;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-muted);cursor:pointer; }
+.operation-tool[aria-pressed=true],.operation-tool.active { color:var(--codex-pane-accent);background:var(--codex-pane-surface); }
+.operation-tool .ui-icon { width:18px;height:18px; }
+.operation-filters { position:absolute;z-index:15;top:48px;right:8px;width:min(380px,calc(100% - 16px));max-height:calc(100% - 64px);box-sizing:border-box;display:grid;gap:8px;padding:12px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--codex-pane-border);border-radius:8px;background:var(--codex-pane-surface);box-shadow:0 8px 26px #0003; }
+.operation-filters label { display:grid;gap:4px;min-width:0;font-size:12px; }
+.operation-filters :is(select,input) { box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:5px 8px;border:1px solid var(--codex-pane-border);border-radius:5px;background:var(--codex-pane-bg);color:var(--codex-pane-text);font:inherit; }
+.operation-period { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px; }
+.operation-period input { text-align:center; }
+.operation-period input::-webkit-date-and-time-value { text-align:center; }
+.team-operations .operation-reset,.team-operations .operation-more { padding:6px 8px;min-height:36px;border:0;background:transparent;color:var(--codex-pane-accent);font:inherit;cursor:pointer; }
+.operations-scroll { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px max(8px,var(--safe-area-right,0px)) var(--safe-bottom-controls,12px) max(8px,var(--safe-area-left,0px)); }
+.operation-list { display:grid;gap:4px; }
+.operation-line,.operation-tile { --operation-color:var(--codex-pane-muted);border:1px solid color-mix(in srgb,var(--operation-color) 30%,var(--codex-pane-border));border-left:2px solid var(--operation-color);border-radius:5px;background:color-mix(in srgb,var(--operation-color) 8%,var(--codex-pane-surface)); }
+[data-type=income] { --operation-color:var(--op-income-color,#34c759);--operation-plan-color:#34c759; }
+[data-type=expense] { --operation-color:var(--op-expense-color,#ff3b30);--operation-plan-color:#ff3b30; }
+[data-type=transfer] { --operation-color:var(--op-transfer-color,#8fa5bf);--operation-plan-color:#8fa5bf; }
+.team-operations .operation-line { display:grid;grid-template-columns:72px 38px 94px minmax(0,1fr);align-items:center;gap:8px;min-width:0;width:100%;min-height:32px;padding:3px 7px;color:var(--codex-pane-text);font:inherit;font-size:12px;text-align:left;cursor:pointer; }
+.operation-line time { color:var(--codex-pane-muted);font-size:11px;white-space:nowrap; }
+.operation-line strong { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:500;color:var(--operation-color); }
+.operation-line-text { min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--operation-color); }
+.operation-phase { flex:none;padding:1px 4px;border:1px solid var(--codex-pane-border);border-radius:4px;color:var(--codex-pane-muted);font-size:9px;line-height:14px;text-align:center;white-space:nowrap; }
+.operation-phase[data-phase=plan] { color:#111;border-color:var(--operation-plan-color);background:var(--operation-plan-color); }
+.operation-tiles { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));align-items:start;gap:8px; }
+.operation-tile { min-width:0;padding:8px 10px; }
+.operation-tile > header { display:flex;align-items:center;gap:6px;color:var(--codex-pane-muted);font-size:11px; }
+.operation-tile > header > span:first-child { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.operation-tile time { white-space:nowrap; }
+.team-operations .operation-source { display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 0;border:0;background:transparent;color:var(--codex-pane-muted);font:inherit;font-size:11px;cursor:pointer; }
+.operation-source .ui-icon { width:14px;height:14px; }
+.operation-empty { margin:16px 0;color:var(--codex-pane-muted);font-size:13px;text-align:center; }
+.operation-error { flex:none;padding:8px;color:var(--codex-pane-danger);font-size:12px; }
+.team-operations :is(button,input,select):focus-visible { outline:2px solid var(--codex-pane-accent);outline-offset:-2px; }
+.team-operations :is(button,input,select):focus:not(:focus-visible) { outline:none;box-shadow:none; }
+@container(max-width:500px) { .team-operations .operation-line { grid-template-columns:62px 34px 76px minmax(0,1fr);gap:5px;padding-inline:5px;font-size:11px; }.operation-line time { font-size:10px; }.operation-line strong { font-size:11px; } }
+@media(pointer:coarse) { .team-operations .operation-tool { width:36px;height:40px; }.team-operations .operation-line { min-height:36px; }.operations-toolbar > input { font-size:16px; }.operation-filters :is(select,input) { min-height:40px; } }
+</style>

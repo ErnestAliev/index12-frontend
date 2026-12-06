@@ -12,6 +12,7 @@ import TeamChatAccess from "./TeamChatAccess.vue";
 import TeamChatMcp from "./TeamChatMcp.vue";
 import TeamAppUpdate from "./TeamAppUpdate.vue";
 import TeamFileLibrary from './TeamFileLibrary.vue';
+import TeamOperations from './TeamOperations.vue';
 defineProps({ mobile: Boolean });
 const chat = useTeamChatStore();
 const panelExists = computed(
@@ -82,6 +83,7 @@ onBeforeUnmount(() => {
       @created="createdTask"
       @new="startTask"
     />
+    <TeamOperations v-if="chat.tab === 'operations' && chat.me?.status === 'active' && chat.me?.permissions?.access?.chat !== false" />
     <TeamFileLibrary v-if="chat.tab === 'files' && chat.me?.status === 'active'" embedded />
     <div
       v-if="chat.tab === 'members' && chat.isOwner && !panelOpen"
