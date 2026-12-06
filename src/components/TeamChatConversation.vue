@@ -1339,8 +1339,9 @@ watch(
                   Повторить отправку
                 </button>
               </div>
-              <TeamAttentionReceipt v-if="m.kind !== 'task' && !m._delivery" type="message" :source-id="m._id" :revision="m.contentVersion || 0" :receipt="m.attentionReceipt" @updated="m.attentionReceipt = $event" />
               <footer v-if="m.kind !== 'task'" class="team-message-meta">
+                <TeamAttentionReceipt type="message" :source-id="m._id" :revision="m.contentVersion || 0" :receipt="m._delivery ? undefined : m.attentionReceipt" @updated="m.attentionReceipt = $event">
+                  <template #actions>
                 <div v-if="m.reactions?.length" class="team-reactions">
                   <button
                     v-for="reaction in m.reactions"
@@ -1355,7 +1356,9 @@ watch(
                     {{ reaction.emoji }} <span>{{ reaction.count }}</span>
                   </button>
                 </div>
-                <span v-if="m.editedAt">изменено</span>
+                  </template>
+                  <template #indicator><span v-if="m.authorId === chat.me.actorId && !m._delivery" class="team-read-receipt" :class="{ read: m.readCount > 0 }" role="img" :aria-label="messageStatus(m)" :title="messageStatus(m)"><UiIcon :name="m.readCount > 0 ? 'checks' : 'check'" /></span></template>
+                  <span v-if="m.editedAt">изменено</span>
                 <span class="team-message-stamp"
                   ><time :datetime="m.createdAt">{{
                     new Date(m.createdAt).toLocaleTimeString("ru-RU", {
@@ -1363,16 +1366,8 @@ watch(
                       minute: "2-digit",
                     })
                   }}</time
-                  ><span
-                    v-if="m.authorId === chat.me.actorId && !m._delivery"
-                    class="team-read-receipt"
-                    :class="{ read: m.readCount > 0 }"
-                    role="img"
-                    :aria-label="messageStatus(m)"
-                    :title="messageStatus(m)"
-                    ><UiIcon
-                      :name="m.readCount > 0 ? 'checks' : 'check'" /></span
-                ></span>
+                  ></span>
+                </TeamAttentionReceipt>
               </footer>
             </div>
           </article>

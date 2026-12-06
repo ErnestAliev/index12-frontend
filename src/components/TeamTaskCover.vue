@@ -23,6 +23,10 @@ const transfer = useChatTransfer('team');
 const task = computed(() =>
   chat.state.tasks?.find((t) => t._id === props.taskId),
 );
+const createdTime = computed(() => {
+  const value = new Date(task.value?.createdAt);
+  return Number.isNaN(value.getTime()) ? '' : value.toLocaleTimeString('ru-RU', { timeZone:'Asia/Almaty', hour:'2-digit', minute:'2-digit' });
+});
 const selfAssigned = computed(() => isSelfAssignedTask(task.value));
 const subtaskCount = computed(() => (chat.state.tasks || []).filter(t => t.parentTaskId === props.taskId).length);
 const { deadline } = useTeamTaskDeadline(() => task.value);
@@ -116,7 +120,7 @@ async function done() {
         ></span
       >
     </div>
-    <TeamAttentionReceipt type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event" />
+    <TeamAttentionReceipt type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event"><time v-if="createdTime" :datetime="task.createdAt" :title="new Date(task.createdAt).toLocaleString('ru-RU', { timeZone:'Asia/Almaty' })" aria-label="Время добавления задачи">{{ createdTime }}</time></TeamAttentionReceipt>
     <TeamTaskMenu
       v-if="menu"
       :task="task"
@@ -132,10 +136,11 @@ async function done() {
   align-self: stretch;
   flex-shrink: 0;
   width: 100%;
-  height: 90px;
+  height: auto;
+  min-height:90px;
   padding: 8px 12px;
   display: grid;
-  grid-template-rows: 40px 28px;
+  grid-template-rows:40px 28px auto;
   gap: 4px;
   box-sizing: border-box;
   border: 1px solid var(--codex-pane-border);
@@ -292,8 +297,9 @@ async function done() {
   color: var(--codex-pane-accent, #3b6763);
 }
 .task-cover.completed {
-  height: 44px;
-  grid-template-rows: none;
+  height:auto;
+  min-height:44px;
+  grid-template-rows:24px auto;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   padding: 7px 10px;
@@ -335,4 +341,8 @@ async function done() {
 
 <style scoped>
 .task-cover[data-status] { border-left-color: var(--task-status-color); }
+</style>
+
+<style scoped>
+.task-cover > .attention-receipt { grid-column:1/-1;margin-top:0; }
 </style>

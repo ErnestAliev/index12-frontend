@@ -918,7 +918,6 @@ onBeforeUnmount(() => {
           <div class="task-summary">
             <div class="task-summary-header">
               <TeamTaskStatusSelect compact :model-value="task.status" :disabled="busy || !canEdit" @update:model-value="update({ status: $event })" />
-              <time v-if="taskCreatedLabel" class="task-created" :datetime="task.createdAt" aria-label="Дата и время постановки задачи">{{ taskCreatedLabel }}</time>
             </div>
             <div class="task-metadata">
               <div class="task-meta-row" :class="{ 'is-self': selfAssigned }">
@@ -932,7 +931,7 @@ onBeforeUnmount(() => {
             <TeamTaskTextEditor v-if="editing === 'description'" v-model="text" :task-id="taskId" :busy="busy" :error="error" @references="descriptionReferences = $event" @save="saveDescription" />
             <div v-else ref="taskReadTarget" class="task-description" :role="canEdit ? 'button' : undefined" :tabindex="canEdit ? 0 : undefined" @click="editDescription" @keydown.enter.self.prevent="editDescription" @keydown.space.self.prevent="editDescription"><LinkedText :text="task.description" /></div>
           </div>
-          <TeamAttentionReceipt v-if="!editing" type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event" />
+          <TeamAttentionReceipt v-if="!editing" type="task" :source-id="task._id" :revision="task.version || 0" :receipt="task.attentionReceipt" @updated="task.attentionReceipt = $event"><time v-if="taskCreatedLabel" class="task-created" :datetime="task.createdAt" aria-label="Дата и время постановки задачи">{{ taskCreatedLabel }}</time></TeamAttentionReceipt>
           <section v-if="editing === 'from'" class="task-author-details" aria-label="Автор задачи"><strong>{{ creator?.name || task.creatorName }}</strong><span v-if="creator?.position">{{ creator.position }}</span><span v-if="creator?.role && chat.me.roles?.[creator.role]">{{ chat.me.roles[creator.role] }}</span></section>
           <TeamTaskProjectPicker v-if="editing === 'project'" :selected="task.projectId" :disabled="busy" @select="chooseProject" />
           <TeamTaskRecipientPicker
