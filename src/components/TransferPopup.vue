@@ -595,7 +595,7 @@ const closePopup = () => { emit('close'); };
     </div>
       
       <!-- СЧЕТ ОТПРАВИТЕЛЯ (с динамическим балансом) -->
-      <BaseSelect hide-selected-label v-if="!isCreatingFromAccount" searchable v-model="fromAccountId" :options="fromAccountOptions" placeholder="Со счета" label="Со счета" class="input-spacing" @change="handleFromAccountChange" :disabled="isReadOnly">
+      <BaseSelect hide-selected-label v-if="!isCreatingFromAccount" searchable :mobile-search-focus="false" v-model="fromAccountId" :options="fromAccountOptions" placeholder="Со счета" label="Со счета" class="input-spacing" @change="handleFromAccountChange" :disabled="isReadOnly">
           <template #action-item v-if="canEdit && !mainStore.chatFinance">
               <div class="dual-action-row">
                   <button @click="showFromAccountInput" class="btn-dual-action left">Создать счет</button>
@@ -632,7 +632,7 @@ const closePopup = () => { emit('close'); };
 
       <template v-if="!isWithdrawal">
       <!-- СЧЕТ ПОЛУЧАТЕЛЯ -->
-      <BaseSelect hide-selected-label v-if="!isCreatingToAccount" searchable v-model="toAccountId" :options="toAccountOptions" placeholder="На счет" label="На счет" class="input-spacing" @change="handleToAccountChange" :disabled="isReadOnly">
+      <BaseSelect hide-selected-label v-if="!isCreatingToAccount" searchable :mobile-search-focus="false" v-model="toAccountId" :options="toAccountOptions" placeholder="На счет" label="На счет" class="input-spacing" @change="handleToAccountChange" :disabled="isReadOnly">
           <template #action-item v-if="canEdit && !mainStore.chatFinance">
               <div class="dual-action-row">
                   <button @click="showToAccountInput" class="btn-dual-action left">Создать счет</button>

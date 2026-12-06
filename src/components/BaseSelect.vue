@@ -2,6 +2,7 @@
 import UiIcon from '@/components/UiIcon.vue';
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, useId, watch } from 'vue';
 import { searchOptions } from '@/utils/selectSearch';
+import { useOperationSearchFocus } from '@/composables/useOperationSearchFocus';
 
 /**
  * * --- КОМПОНЕНТ: BaseSelect v4.5 - OWNER LABEL SUPPORT ---
@@ -22,6 +23,7 @@ const props = defineProps({
   multipleOnDemand: { type: Boolean, default: false },
   closeOnSelect: { type: Boolean, default: false },
   searchable: { type: Boolean, default: false },
+  mobileSearchFocus: { type: Boolean, default: true },
   hideSelectedLabel: { type: Boolean, default: false },
   allowCustom: { type: Boolean, default: false }
 });
@@ -39,9 +41,19 @@ const markKeyboard = event => { if(event.key==='Tab')keyboardFocus.value=true; }
 const markPointer = event => { keyboardFocus.value=false; if(containerRef.value && !containerRef.value.contains(event.target))closeSearch(); };
 const visibleOptions = computed(() => props.searchable ? searchOptions(props.options, query.value) : props.options);
 const selectable = computed(() => visibleOptions.value.map((option,index)=>({option,index})).filter(({option})=>!option.isHeader && !option.isActionRow && !option.disabled));
-const openSearch = () => { if(props.disabled)return; if(!isOpen.value){ query.value=''; isOpen.value=true; } searchRef.value?.focus(); };
+let blurTimer;
+const openSearch = () => { clearTimeout(blurTimer); if(props.disabled)return; if(!isOpen.value){ query.value=''; isOpen.value=true; } searchRef.value?.focus({preventScroll:true}); };
 const searchInput = event => { query.value=event.target.value; isOpen.value=true; if(props.allowCustom)emit('update:modelValue',query.value); };
 const closeSearch = () => { isOpen.value=false; query.value=''; activeIndex.value=-1; };
+const finishSearch = () => { closeSearch(); searchRef.value?.blur(); };
+const { pinned:searchPinned, returning:searchReturning, style:searchStyle } = useOperationSearchFocus(containerRef, isOpen, () => props.searchable && props.mobileSearchFocus);
+const searchBlur = () => {
+  if (!searchPinned.value) return;
+  clearTimeout(blurTimer);
+  blurTimer = setTimeout(() => {
+    if (!containerRef.value?.contains(document.activeElement)) closeSearch();
+  }, 180);
+};
 const move = direction => {
   if(!isOpen.value)openSearch();
   const values=selectable.value.map(row=>row.index), position=values.indexOf(activeIndex.value);
@@ -113,18 +125,18 @@ const close = (e) => {
 };
 
 onMounted(() => { document.addEventListener('click', close); document.addEventListener('keydown',markKeyboard);document.addEventListener('pointerdown',markPointer); });
-onBeforeUnmount(() => { document.removeEventListener('click', close);document.removeEventListener('keydown',markKeyboard);document.removeEventListener('pointerdown',markPointer); });
+onBeforeUnmount(() => { clearTimeout(blurTimer);document.removeEventListener('click', close);document.removeEventListener('keydown',markKeyboard);document.removeEventListener('pointerdown',markPointer); });
 </script>
 
 <template>
-  <div class="base-select" ref="containerRef" :class="{ 'is-open': isOpen, 'hide-selected-label': hideSelectedLabel, 'is-disabled': disabled, 'is-keyboard-focus':keyboardFocus }">
+  <div class="base-select" ref="containerRef" :style="searchStyle" :class="{ 'is-open': isOpen, 'hide-selected-label': hideSelectedLabel, 'is-disabled': disabled, 'is-keyboard-focus':keyboardFocus, 'operation-search-mobile':searchable && mobileSearchFocus, 'operation-search-focus':searchPinned, 'operation-search-returning':searchReturning }">
     
     <!-- Триггер -->
     <div class="select-trigger" :tabindex="multipleOnDemand && !disabled ? 0 : undefined" :role="multipleOnDemand ? 'combobox' : undefined" :aria-label="multipleOnDemand ? label || placeholder : undefined" :aria-expanded="multipleOnDemand ? isOpen : undefined" :aria-disabled="multipleOnDemand ? disabled : undefined" :aria-controls="multipleOnDemand ? listId : undefined" :aria-activedescendant="multipleOnDemand && isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" @click="toggle" @keydown="choiceKeydown">
       <div v-if="searchable" class="trigger-content searchable-content">
         <span v-if="!hideSelectedLabel && label && (isOpen || displayText)" class="small-label">{{ label }}</span>
         <div class="value-row">
-          <input ref="searchRef" class="select-search-input" type="text" autocomplete="off" :value="isOpen ? query : displayText" :placeholder="isOpen ? 'Поиск…' : placeholder" :aria-label="label || placeholder" role="combobox" aria-autocomplete="list" :aria-expanded="isOpen" :aria-controls="listId" :aria-activedescendant="isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" :disabled="disabled" @focus="openSearch" @click.stop="openSearch" @input="searchInput" @keydown.down.stop.prevent="move(1)" @keydown.up.stop.prevent="move(-1)" @keydown.enter.stop.prevent="accept" @keydown.esc.stop.prevent="closeSearch" @keydown.tab="closeSearch" />
+          <input ref="searchRef" class="select-search-input" type="text" autocomplete="off" :value="isOpen ? query : displayText" :placeholder="isOpen ? 'Поиск…' : placeholder" :aria-label="label || placeholder" role="combobox" aria-autocomplete="list" :aria-expanded="isOpen" :aria-controls="listId" :aria-activedescendant="isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined" :disabled="disabled" @focus="openSearch" @blur="searchBlur" @click.stop="openSearch" @input="searchInput" @keydown.down.stop.prevent="move(1)" @keydown.up.stop.prevent="move(-1)" @keydown.enter.stop.prevent="accept" @keydown.esc.stop.prevent="finishSearch" @keydown.tab="closeSearch" />
           <span v-if="!isOpen && selectedOptions[0]?.subLabel" class="sub-text">{{ selectedOptions[0].subLabel }}</span>
           <span v-if="!isOpen && selectedOptions[0]?.rightText" class="right-text" :class="selectedOptions[0].rightTextClass">{{ selectedOptions[0].rightText }}</span>
         </div>
@@ -148,6 +160,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', close);document.re
         
       </div>
       <UiIcon class="arrow" name="chevron-down" />
+      <button v-if="searchPinned && isOpen" type="button" class="operation-search-done" @click.stop="finishSearch">Готово</button>
     </div>
 
     <!-- Список -->

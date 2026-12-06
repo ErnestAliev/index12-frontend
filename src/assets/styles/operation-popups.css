@@ -310,3 +310,60 @@
 :root .financial-operation-popup.financial-operation-popup :is(.icon-btn, .btn-inline-save, .btn-inline-cancel) { width: 44px; height: 44px; flex-shrink: 0; }
 :root .popup-overlay:not(.keyboard-navigation) .financial-operation-popup .custom-input-box:focus-within { border-color: var(--color-border) !important; box-shadow: none !important; }
 :root .popup-overlay:not(.keyboard-navigation) .financial-operation-popup :is(input, textarea, button):focus { outline: 0 !important; box-shadow: none !important; }
+
+/* The search and its list move together, without moving/remounting the input. */
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus {
+  height: var(--operation-search-origin-height);
+}
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus > .select-trigger,
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus > .options-list {
+  position: fixed;
+  left: var(--operation-search-left);
+  right: auto;
+  width: var(--operation-search-width);
+  box-sizing: border-box;
+  z-index: 2400;
+  transition: top 280ms cubic-bezier(.22,.61,.36,1), left 280ms ease, width 280ms ease, height 280ms ease, max-height 280ms ease, opacity 160ms ease;
+}
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus > .select-trigger {
+  top: var(--operation-search-top);
+  height: var(--operation-search-trigger-height);
+  padding-right: 78px;
+  box-shadow: 0 4px 18px #0002;
+}
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus > .options-list {
+  top: calc(var(--operation-search-top) + var(--operation-search-trigger-height));
+  max-height: var(--operation-search-list-height);
+  min-height: 0;
+  scroll-padding-bottom: 0;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus .arrow { visibility: hidden; }
+:root .financial-operation-popup.financial-operation-popup .operation-search-done {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0 8px 0 0;
+  background: transparent;
+  color: var(--color-primary, var(--color-text));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+:root .financial-operation-popup.financial-operation-popup .base-select.operation-search-returning > .select-trigger {
+  padding-right: var(--operation-field-padding);
+  pointer-events: none;
+  z-index: 2200;
+}
+@media (any-pointer: coarse) {
+  /* Prevent focus zoom from competing with the keyboard animation on iOS. */
+  :root .financial-operation-popup.financial-operation-popup .base-select.operation-search-mobile .select-search-input:focus { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .financial-operation-popup.financial-operation-popup .base-select.operation-search-focus > :is(.select-trigger, .options-list) { transition: none; }
+}
