@@ -8,6 +8,7 @@ import {
   onBeforeUnmount,
 } from "vue";
 import UiIcon from "./UiIcon.vue";
+import TeamLockedTask from './TeamLockedTask.vue';
 import MessageFragment from './MessageFragment.vue';
 import { selectMessageText } from '@/composables/useMessageSelection';
 import { focusMessageExcerpt } from '@/utils/messageExcerpt';
@@ -176,6 +177,7 @@ function openMessageMenu(row, touchHold = false) {
   selectedMessageId.value = row._id;
 }
 function holdMessage(event, row) {
+  if (row.locked) return;
   if (event.target.closest('[data-fragment-editor]') || (event.target.closest('[data-fragment-source]') && (event.pointerType !== 'touch' || quoteModeId.value === row._id))) { cancelHold(); resetSwipe(); return; }
   if(['approval_request','finance_operation'].includes(row.kind)&&event.target.closest('button'))return;
   if (["task", "task-files"].includes(row.kind)) return;
@@ -321,6 +323,7 @@ async function showSavedFragment(quote) {
   focusMessageExcerpt(document.querySelector('.team-original-message .codex-text'), quote.fragment.text);
 }
 function messageClick(event, row) {
+  if (row.locked) { event.preventDefault(); event.stopPropagation(); return; }
   if (event.target.closest('[data-fragment-editor]')) return;
   const link = event.target.closest('a');
   if (link) {
@@ -346,6 +349,7 @@ function messageClick(event, row) {
   }
 }
 function messageKeys(event, row) {
+  if (row.locked) return;
   if (event.target.closest('[data-fragment-editor]') || (event.target.closest('[data-fragment-source]') && window.getSelection()?.toString().trim())) return;
   if (event.target.closest('a')) return;
   if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
@@ -354,6 +358,7 @@ function messageKeys(event, row) {
   }
 }
 function messageContext(event, row) {
+  if (row.locked) { event.preventDefault(); return; }
   if (event.target.closest('[data-fragment-editor]') || (event.target.closest('[data-fragment-source]') && window.getSelection()?.toString().trim())) return;
   if (event.target.closest('a')) return;
   event.preventDefault();
@@ -560,7 +565,7 @@ const normalMessages = computed(() =>
         (props.taskId
           ? m.taskId === props.taskId && m.kind !== "task"
           : !m.taskId || m.kind === "task") &&
-        (m.kind !== "task" ||
+        (m.kind !== "task" || m.locked ||
           chat.state.tasks?.some((t) => t._id === m.taskId)) &&
         !thread.value.deletedMessageIds?.includes(m._id),
     )
@@ -868,6 +873,7 @@ function scheduleReads() {
       .filter(
         (m) =>
           m &&
+          !m.locked &&
           !m._delivery &&
           m.authorId !== chat.me?.actorId &&
           !acknowledgedReads.has(m._id + ":" + (m.contentVersion || 0)),
@@ -1266,8 +1272,8 @@ watch(
                   ? { transform: `translateX(${swipe.x}px)` }
                   : undefined
               "
-              tabindex="0"
-              :aria-label="`Сообщение ${m.authorName}`"
+              :tabindex="m.locked ? -1 : 0"
+              :aria-label="m.locked ? 'Закрытая задача' : `Сообщение ${m.authorName}`"
               @pointerdown.capture="holdMessage($event, m)"
               @pointermove.capture="moveMessage"
               @pointerup.capture="finishMessagePointer($event, m)"
@@ -1289,8 +1295,9 @@ watch(
               <span v-if="m.forwardedFrom" class="team-forwarded"
                 >Переслано · {{ m.forwardedFrom.authorName }}</span
               >
+              <TeamLockedTask v-if="m.kind === 'task' && m.locked" />
               <TeamTaskCover
-                v-if="m.kind === 'task'"
+                v-if="m.kind === 'task' && !m.locked"
                 :task-id="m.taskId"
                 :highlight="search.open ? search.query.trim() : ''"
                 @open="openTask(m.taskId)"

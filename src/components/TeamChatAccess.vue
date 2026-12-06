@@ -4,6 +4,7 @@ import { teamApi, teamError, useTeamChatStore } from "@/stores/teamChatStore";
 import TeamChatDialog from "./TeamChatDialog.vue";
 import TeamChatRoleSelect from "./TeamChatRoleSelect.vue";
 import TeamAccountAccess from './TeamAccountAccess.vue';
+import TeamProjectAccess from './TeamProjectAccess.vue';
 import TeamAccessPermissions from "./TeamAccessPermissions.vue";
 import UiIcon from "./UiIcon.vue";
 const props = defineProps({ formOnly: Boolean });
@@ -26,6 +27,8 @@ const rightsFor = (role) => ({
 const accessPreview = ref({});
 const accountMemberId = ref(null);
 const accountMember = computed(() => members.value.find(member => member._id === accountMemberId.value));
+const projectMemberId = ref(null);
+const projectMember = computed(() => members.value.find(member => member._id === projectMemberId.value));
 const accessMemberId = ref(null);
 const accessMember = computed(() =>
   members.value.find((member) => member._id === accessMemberId.value),
@@ -559,6 +562,7 @@ async function remove(member) {
       </div>
     </template>
     <TeamAccountAccess v-if="accountMember" :member="accountMember" :save="accountIds => change(accountMember, { accountIds })" @close="accountMemberId = null" />
+    <TeamProjectAccess v-if="projectMember" :member="projectMember" :save="projectIds => change(projectMember, { projectIds })" @close="projectMemberId = null" />
     <TeamChatDialog
       v-if="accessMember"
       :title="`Доступы: ${accessMember.name}`"
@@ -598,6 +602,7 @@ async function remove(member) {
           </button>
         </div>
         <button v-if="!accessMember.owner" type="button" class="access-menu-item" :disabled="pending.has(accessMember._id)" @click="accessAction(member => accountMemberId = member._id)"><UiIcon name="wallet" /><span>Счета</span><span class="access-menu-check">{{ accessMember.accountIds?.length || 0 }}</span></button>
+        <button v-if="!accessMember.owner" type="button" class="access-menu-item" :disabled="pending.has(accessMember._id)" @click="accessAction(member => projectMemberId = member._id)"><UiIcon name="folder" /><span>Проекты</span><span class="access-menu-check">{{ Array.isArray(accessMember.projectIds) ? accessMember.projectIds.length : 'Все' }}</span></button>
         <hr />
         <button
           type="button"

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import TeamChatSearchBar from "./TeamChatSearchBar.vue";
 import { useTeamChatSearchStore } from "@/stores/teamChatSearchStore";
 const search = useTeamChatSearchStore(),
@@ -15,6 +15,7 @@ import TeamFileLibrary from './TeamFileLibrary.vue';
 import TeamOperations from './TeamOperations.vue';
 defineProps({ mobile: Boolean });
 const chat = useTeamChatStore();
+watch(() => JSON.stringify(chat.me?.projectIds ?? null), () => search.close(false));
 const panelExists = computed(
   () =>
     chat.creatingTask ||
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
     style="position: relative"
   >
     <TeamChatConversation
+      :key="'conversation:' + JSON.stringify(chat.me?.projectIds ?? null)"
       v-if="
         chat.me?.status === 'active' &&
         chat.me?.permissions?.access?.chat !== false
@@ -70,6 +72,7 @@ onBeforeUnmount(() => {
       @new="startTask"
     />
     <TeamTaskPanel
+      :key="'tasks:' + JSON.stringify(chat.me?.projectIds ?? null)"
       v-if="panelExists"
       v-show="panelOpen"
       :inert="!panelOpen"
@@ -83,8 +86,8 @@ onBeforeUnmount(() => {
       @created="createdTask"
       @new="startTask"
     />
-    <TeamOperations v-if="chat.tab === 'operations' && chat.me?.status === 'active' && chat.me?.permissions?.access?.chat !== false" />
-    <TeamFileLibrary v-if="chat.tab === 'files' && chat.me?.status === 'active'" embedded />
+    <TeamOperations v-if="chat.tab === 'operations' && chat.me?.status === 'active' && chat.me?.permissions?.access?.chat !== false" :key="'operations:' + JSON.stringify(chat.me?.projectIds ?? null)" />
+    <TeamFileLibrary v-if="chat.tab === 'files' && chat.me?.status === 'active'" :key="'files:' + JSON.stringify(chat.me?.projectIds ?? null)" embedded />
     <div
       v-if="chat.tab === 'members' && chat.isOwner && !panelOpen"
       class="team-scroll"

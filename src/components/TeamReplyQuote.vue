@@ -8,7 +8,7 @@ defineEmits(["cancel", "open"]);
     <button
       type="button"
       class="team-reply-content"
-      :disabled="composing || quote.deleted"
+      :disabled="composing || quote.deleted || quote.locked"
       :aria-label="`${quote.fragment ? 'Показать процитированный фрагмент' : 'Показать исходное сообщение'} ${quote.authorName}`"
       @click="$emit('open', quote)"
     >

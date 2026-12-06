@@ -10,7 +10,7 @@ const fileName = value => String(value || '').replace(/[\r\n]/g, ' ');
 // Old links point to their source, without recording whether they represent a file or task.
 export function useTeamLinkLabels({ messages, extraMessage, active }) {
   const chat = useTeamChatStore(), remote = ref(new Map());
-  const scope = computed(() => chat.me?.status === 'active' ? JSON.stringify([chat.me.workspaceId, chat.me.actorId, chat.sessionEpoch]) : '');
+  const scope = computed(() => chat.me?.status === 'active' ? JSON.stringify([chat.me.workspaceId, chat.me.actorId, chat.sessionEpoch, chat.me.projectIds ?? null]) : '');
   let identity = '', controller = new AbortController(), requested = new Set();
   const sources = computed(() => {
     const rows = new Map((chat.state.tasks || []).map(task => [`task:${task._id}`, task]));

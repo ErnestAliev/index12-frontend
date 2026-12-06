@@ -169,24 +169,25 @@ export const useTeamChatStore = defineStore("teamChat", () => {
     taskOptions = ref({ projects: [], parties: [] }),
     taskOptionsLoading = ref(false),
     taskOptionsError = ref("");
-  let optionsPending;
+  let optionsPending, optionsEpoch = 0;
   function loadTaskOptions() {
     if (optionsPending || me.value?.status !== "active") return optionsPending;
     const current = generation;
+    const currentOptions = ++optionsEpoch;
     taskOptionsLoading.value = true;
     taskOptionsError.value = "";
     optionsPending = (async () => {
       try {
         const { data } = await teamApi.get("/task-options");
-        if (current === generation)
+        if (current === generation && currentOptions === optionsEpoch)
           taskOptions.value = {
             projects: Array.isArray(data.projects) ? data.projects : [],
             parties: Array.isArray(data.parties) ? data.parties : [],
           };
       } catch (error) {
-        if (current === generation) taskOptionsError.value = teamError(error);
+        if (current === generation && currentOptions === optionsEpoch) taskOptionsError.value = teamError(error);
       } finally {
-        if (current === generation) {
+        if (current === generation && currentOptions === optionsEpoch) {
           taskOptionsLoading.value = false;
           optionsPending = null;
         }
@@ -269,6 +270,12 @@ export const useTeamChatStore = defineStore("teamChat", () => {
     again = false;
   }
   function acceptSnapshot(data) {
+    if (data.identity && JSON.stringify(data.identity.projectIds ?? null) !== JSON.stringify(me.value?.projectIds ?? null)) {
+      threads.value = {}; threadTickets.clear();
+      ++optionsEpoch; optionsPending = null; taskOptionsLoading.value = false;
+      taskOptions.value = { projects:[], parties:[] };
+      taskFilters.value = defaultTaskFilters();
+    }
     if (loaded && data.identity?.owner) {
       const joined = (data.members || []).filter(
         (member) =>

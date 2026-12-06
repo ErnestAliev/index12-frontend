@@ -14,7 +14,7 @@ onMounted(() => chat.loadTaskOptions());
     <h3 class="task-step-title">Проект?</h3>
     <input v-if="chat.taskOptions.projects.length > 8" v-model="query" type="search" aria-label="Найти проект" placeholder="Найти проект" />
     <div class="project-options" role="group" aria-label="Выбор проекта">
-      <button type="button" class="task-choice-chip" :aria-pressed="!selected" :disabled="disabled" @click="emit('select', null)"><span class="task-chip-label">Без проекта</span></button>
+      <button v-if="!Array.isArray(chat.me?.projectIds) || chat.me.projectIds.includes('__none__')" type="button" class="task-choice-chip" :aria-pressed="!selected" :disabled="disabled" @click="emit('select', null)"><span class="task-chip-label">Без проекта</span></button>
       <button v-for="project in projects" :key="project._id" type="button" class="task-choice-chip" :aria-pressed="selected === project._id" :disabled="disabled" @click="emit('select', project._id)"><span class="task-chip-label">{{ project.name }}</span></button>
     </div>
     <span v-if="chat.taskOptionsLoading" role="status">Загрузка проектов…</span>
