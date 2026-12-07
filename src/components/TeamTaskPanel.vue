@@ -661,15 +661,16 @@ onBeforeUnmount(() => {
       </button>
       <span v-if="creating" aria-hidden="true" />
       <button
-        v-else-if="canDelete"
-        aria-label="Удалить задачу"
+        v-else
+        aria-label="Меню задачи"
+        :disabled="busy || uploading || !task"
         @click="
           menuTask = task;
-          confirmDelete = true;
+          confirmDelete = false;
+          touchMenu = false;
         "
       >
-        <UiIcon name="trash" /></button
-      ><span v-else />
+        <UiIcon name="more" /></button>
     </header>
     <p v-if="error" class="task-error" role="alert">{{ error }}</p>
     <div v-if="picker" class="picker-backdrop" @click.self="picker = ''">

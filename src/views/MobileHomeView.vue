@@ -1038,7 +1038,7 @@ const dispatchTeamChat=()=>window.dispatchEvent(new Event('index12:open-team-cha
     <BusinessCalendar v-if="showBusinessCalendar && mainStore.isAdmin" @close="showBusinessCalendar = false" />
     <AboutModal v-if="showAboutModal" @close="closeAboutModal" />
 
-    <CodexChatWindow :open="showCodex" :api-base-url="API_BASE_URL" mobile @close="showCodex = false" />
+    <CodexChatWindow :open="showCodex" :api-base-url="API_BASE_URL" mobile @open="showCodex = true; showThemeSettings = false" @close="showCodex = false" />
     <ChangeHistoryPanel v-if="showChangeHistory" @close="showChangeHistory=false" />
     <ThemeSettingsPanel :open="showThemeSettings" @close="showThemeSettings = false" />
 

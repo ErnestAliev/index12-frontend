@@ -21,12 +21,15 @@ import TeamFileControls from "./TeamFileControls.vue";
 import UiIcon from "./UiIcon.vue";
 import { completeTeamDestination } from '@/utils/teamDestination';
 import { useFileDrop } from '@/composables/useFileDrop';
+import { useCodexHandoff } from '@/composables/useCodexHandoff';
 const TeamPartyMediaContext = defineAsyncComponent(() => import('./TeamPartyMediaContext.vue'));
 const props = defineProps({ embedded: Boolean, party: Object });
 const emit = defineEmits(["source-open", "uploading"]);
 const chat = useTeamChatStore(),
   search = useTeamChatSearchStore();
 const transfer = useChatTransfer('team-files');
+const codex = useCodexHandoff();
+function sendToCodex(file) { try { codex.file(file); } catch(e) { error.value = e.message; } }
 const { readFile } = useTeamMedia({ recordViews: false });
 const root = ref(null),
   body = ref(null),
@@ -950,6 +953,7 @@ onBeforeUnmount(() => {
           <UiIcon name="chat" />Перейти в чат
         </button>
         <hr />
+        <button v-if="codex.available.value" type="button" role="menuitem" @click="contextAction(() => sendToCodex(context.file))"><UiIcon name="send" />Отправить в Кодекс</button>
         <button
           v-for="tag in facets.tags"
           :key="tag.id"

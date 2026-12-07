@@ -6,6 +6,7 @@ import UiIcon from "./UiIcon.vue";
 import { useOpeningGestureGuard } from "@/composables/useOpeningGestureGuard";
 import { teamTaskUrl } from '@/utils/teamDestination';
 import { taskDate } from '@/utils/teamTasks';
+import { useCodexHandoff } from '@/composables/useCodexHandoff';
 const props = defineProps({
   task: Object,
   confirmOnly: Boolean,
@@ -14,10 +15,16 @@ const props = defineProps({
 const openingGesture = useOpeningGestureGuard(props.suppressOpeningTouch);
 const emit = defineEmits(["close", "open", "deleted"]);
 const chat = useTeamChatStore(),
-  confirm = computed(() => props.confirmOnly),
+  confirmDelete = ref(false),
+  confirm = computed(() => props.confirmOnly || confirmDelete.value),
   busy = ref(false),
   error = ref(""),
   notice = ref('');
+const codex = useCodexHandoff();
+function sendToCodex() {
+  try { codex.task(props.task); emit('close'); }
+  catch(e) { error.value = e.message; }
+}
 const canDelete = computed(
   () => chat.me?.owner || props.task?.creatorId === chat.me?.actorId,
 );
@@ -114,7 +121,8 @@ async function remove() {
         <button :disabled="busy" @click="share">Поделиться задачей</button>
         <button :disabled="busy" @click="copy(link, 'Ссылка скопирована')">Копировать ссылку</button>
         <button :disabled="busy" @click="copy(summary + '\n' + link, 'Задача со ссылкой скопирована')">Копировать текст задачи</button>
-        <button v-if="canDelete" class="danger" :disabled="busy" @click="remove">
+        <button v-if="codex.available.value" :disabled="busy" @click="sendToCodex"><UiIcon name="send" />Отправить в Кодекс</button>
+        <button v-if="canDelete" class="danger" :disabled="busy" @click="confirmDelete = true">
           <UiIcon name="trash" />Удалить
         </button></template
       >

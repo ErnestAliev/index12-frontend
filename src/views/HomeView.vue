@@ -1850,7 +1850,7 @@ const handleRefundDelete = async (op) => {
     
     <!-- 🆕 NEW: Payment Receipt Generator -->
     <PaymentReceiptModal v-if="showReceiptModal" @close="showReceiptModal = false" />
-    <CodexChatWindow :open="showCodex" :api-base-url="API_BASE_URL" @close="showCodex = false" />
+    <CodexChatWindow :open="showCodex" :api-base-url="API_BASE_URL" @open="showCodex = true; showThemeSettings = false" @close="showCodex = false" />
     <ChangeHistoryPanel v-if="showChangeHistory" @close="showChangeHistory=false" />
     <ThemeSettingsPanel :open="showThemeSettings" @close="showThemeSettings = false" />
 

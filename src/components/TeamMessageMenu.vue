@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { useTeamChatStore, teamApi, teamError } from "@/stores/teamChatStore";
 import UiIcon from "./UiIcon.vue";
 import { useOpeningGestureGuard } from "@/composables/useOpeningGestureGuard";
+import { useCodexHandoff } from '@/composables/useCodexHandoff';
 const props = defineProps({ message: Object, suppressOpeningTouch: Boolean });
 const openingGesture = useOpeningGestureGuard(props.suppressOpeningTouch);
 const emit = defineEmits(["close", "deleted", "reply", "quote"]);
@@ -16,6 +17,7 @@ const chat = useTeamChatStore(),
   targets = ref([]);
 const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const own = computed(() => props.message.authorId === chat.me?.actorId);
+const codex = useCodexHandoff();
 const canDelete = computed(() => chat.isOwner || own.value);
 const canMove = computed(() => canDelete.value && !props.message.locked && !['task','request'].includes(props.message.kind));
 const moveTasks = ref([]), moveQuery = ref(''), moveLoading = ref(false), moveVersion = ref(0);
@@ -273,6 +275,7 @@ onBeforeUnmount(() => {
             <UiIcon name="send" />Переслать
           </button>
           <button v-if="canMove" type="button" class="menu-action" :disabled="busy" @click="startMove"><UiIcon name="folder-open" />Переместить</button>
+          <button v-if="codex.available.value && !message.locked" type="button" class="menu-action" :disabled="busy" @click="run(() => codex.message(message))"><UiIcon name="send" />Отправить в Кодекс</button>
           <button
             v-if="message.text"
             type="button"

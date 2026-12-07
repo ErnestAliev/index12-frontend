@@ -17,11 +17,14 @@ import {
 import TeamMediaPreview from "./TeamMediaPreview.vue";
 import UiIcon from "./UiIcon.vue";
 import { documentFormat } from "@/utils/documentFormats";
+import { useCodexHandoff } from '@/composables/useCodexHandoff';
 const TeamDocumentPreview = defineAsyncComponent(
   () => import("./TeamDocumentPreview.vue"),
 );
 const props = defineProps({ file: Object, tags: Array, backLabel: String });
 const emit = defineEmits(["close", "source", "tag", "description", "viewed", "remove"]);
+const codex = useCodexHandoff();
+function sendToCodex() { try { codex.file(props.file); } catch(e) { actionError.value = e.message; } }
 const { preview, download } = useTeamMedia({ recordViews: false });
 const expanded = ref(false),
   description = ref(""),
@@ -152,6 +155,7 @@ async function openExpanded() {
         ><button v-if="sharable" type="button" :disabled="deviceActionBusy" @click="share">
           <UiIcon name="share" />Поделиться
         </button>
+        <button v-if="codex.available.value" type="button" :disabled="deviceActionBusy" @click="sendToCodex"><UiIcon name="send" />Отправить в Кодекс</button>
       </div>
       <button v-if="file.canEdit" type="button" class="file-remove" @click="emit('remove')"><UiIcon name="trash" />Убрать из файлов</button>
       <p v-if="actionError" role="alert">{{ actionError }}</p>

@@ -14,7 +14,9 @@ import { useCodexVoice } from '@/composables/useCodexVoice';
 import { useChatDictation } from '@/composables/useChatDictation';
 import { useFileDrop } from '@/composables/useFileDrop';
 import { useChatTransfer } from '@/composables/useChatTransfer';
-import { taskReferenceText } from '@/utils/chatTransfer';
+import { chatTransferScope, taskReference, taskReferenceText } from '@/utils/chatTransfer';
+import { useCodexInboxStore } from '@/stores/codexInboxStore';
+import { teamApi } from '@/stores/teamChatStore';
 import ChatFileDropOverlay from './ChatFileDropOverlay.vue';
 import MessageFragment from './MessageFragment.vue';
 import { formatFragmentComment, parseFragmentComment } from '@/utils/fragmentComment';
@@ -26,6 +28,8 @@ const delivery = useCodexDeliveryStore();
 const scopeKey = computed(() => `${store.user?._id || store.user?.id || ''}:${store.user?.currentWorkspaceId || ''}`);
 const chats = ref([]), selectedId = ref(''), messages = ref([]), input = ref(''), attachments = ref([]);
 const taskRefs = ref([]), transfer = useChatTransfer('codex');
+const inbox = useCodexInboxStore(), sourceMedia = useTeamMedia(), consumingInbox = ref(false), inboxReady = ref(false);
+const inboxItems = computed(() => inbox.items.filter(item => item.scope === chatTransferScope(store.user)));
 const connected = ref(false), busy = ref(false), error = ref(''), threadId = ref(null), cursor = ref(null), box = ref(null), files = ref(null);
 const provider = ref('desktop');
 const progressText = ref('');
@@ -246,14 +250,15 @@ async function showFragment(message, quote) {
   }
   error.value = 'Исходный фрагмент изменён, удалён или недоступен.';
 }
-async function send(forced, existing = null, detached = false) {
+async function send(forced, existing = null, detached = false, importedFiles = []) {
   const draft = (typeof forced === 'string' ? forced : input.value).trim();
   const text = existing ? existing.text : detached ? draft : draft + taskReferenceText(taskRefs.value, { readTasks: !draft });
-  if ((!text && !(existing?.sourceFiles || attachments.value).length) || busy.value || transfer.pending.value || voiceActive.value || documentSaving.value) return;
+  const sourceFiles = existing?.sourceFiles || (detached ? importedFiles : attachments.value);
+  if ((!text && !sourceFiles.length) || busy.value || transfer.pending.value || voiceActive.value || documentSaving.value) return;
   if (text.length > 16000) { error.value = 'Сообщение со ссылками должно быть не длиннее 16 000 символов.'; return; }
   const session = controller;
   delivery.setScope(scopeKey.value);
-  const attempt = existing || delivery.add({ id: 'local:'+crypto.randomUUID(), requestId:crypto.randomUUID(), role:'user', text, chatId:selectedId.value, attachments:detached ? [] : [...attachments.value], sourceFiles:detached ? [] : [...attachments.value], knownIds:messages.value.filter(row=>row.role==='user').map(row=>row.id), delivery:'sending', sendError:'', accepted:false });
+  const attempt = existing || delivery.add({ id: 'local:'+crypto.randomUUID(), requestId:crypto.randomUUID(), role:'user', text, chatId:selectedId.value, attachments:[...sourceFiles], sourceFiles:[...sourceFiles], knownIds:messages.value.filter(row=>row.role==='user').map(row=>row.id), delivery:'sending', sendError:'', accepted:false });
   if (!existing && !detached) {
     if (typeof forced !== 'string' || input.value.trim() === draft) input.value = '';
     attachments.value = [];
@@ -294,6 +299,56 @@ async function send(forced, existing = null, detached = false) {
     }
   } finally { if (session === controller) { busy.value = false; attempt.sourceFiles.forEach(file=>{file.uploading=false;}); } }
 }
+async function consumeInbox() {
+  if (!inboxReady.value || consumingInbox.value || busy.value || !connected.value || voiceActive.value || documentSaving.value || transfer.pending.value || recording.value) return;
+  const item = inboxItems.value.find(row => !row.failed);
+  if (!item) return;
+  consumingInbox.value = true; busy.value = true; error.value = '';
+  const session = controller;
+  try {
+    let instruction, sourceFiles = [];
+    if (item.kind === 'task') {
+      const {data} = await teamApi.get(`/tasks/${item.sourceId}`, { signal:session.signal });
+      current(session);
+      instruction = taskReferenceText([taskReference(data.task, item.workspaceId)], { readTasks:true });
+    } else {
+      let sources;
+      if (item.kind === 'message') {
+        const {data} = await teamApi.get(`/messages/${item.sourceId}`, { signal:session.signal });
+        current(session);
+        const row = data.message, operation = row.financeOperation || row.operationShare;
+        if (row.locked) throw Error('Сообщение недоступно');
+        const url = new URL('/', window.location.origin);
+        url.searchParams.set('teamChat', item.workspaceId); url.searchParams.set('message', row._id);
+        if (row.taskId) url.searchParams.set('task', row.taskId);
+        const body = operation?.rows?.length ? [operation.title || row.text, ...operation.rows.map(field => `${field.label}: ${field.value}`)].filter(Boolean).join('\n') : row.text || '';
+        instruction = `Обработай сообщение рабочего чата с его вложениями. Полный актуальный контекст доступен по ссылке: ${url.href}\n\nОт: ${row.authorName}\nСоздано: ${new Date(row.createdAt).toLocaleString('ru-RU', { timeZone:'Asia/Almaty' })}\n\n${body.slice(0,14000)}`;
+        sources = row.attachments || [];
+      } else {
+        instruction = 'Обработай прикреплённый файл из рабочего чата.';
+        sources = [{ fileId:item.sourceId }];
+      }
+      if (sources.length > 5) throw Error('Можно прикрепить до пяти файлов');
+      const selected = await Promise.all(sources.map(file => sourceMedia.readFile(file)));
+      current(session);
+      if (selected.reduce((sum,file) => sum + file.size,0) > 25 * 1024 * 1024 || selected.some(file => file.size > 10 * 1024 * 1024)) throw Error('Один файл — до 10 МБ, всего — до 25 МБ');
+      sourceFiles = selected.map(file => ({ name:file.name, mimeType:file.type, size:file.size, file }));
+    }
+    current(session);
+    busy.value = false;
+    inbox.remove(item.id);
+    await send(instruction, null, true, sourceFiles);
+  } catch(e) {
+    if (!session.signal.aborted && inbox.items.some(row => row.id === item.id)) {
+      item.failed = true; item.error = e.response?.data?.message || e.message || 'Не удалось передать в Кодекс';
+      error.value = item.error;
+    }
+  } finally {
+    if (session === controller) busy.value = false;
+    consumingInbox.value = false;
+  }
+}
+watch([() => inboxItems.value.map(item => item.id + ':' + item.failed).join(','), inboxReady, connected, busy, voiceActive, documentSaving, transfer.pending, recording, consumingInbox], () => { void consumeInbox(); }, { flush:'post' });
 async function loadOlder() {
   if (busy.value || voiceActive.value || documentSaving.value) return;
   const session = controller; busy.value = true; error.value = '';
@@ -302,6 +357,7 @@ async function loadOlder() {
 }
 async function refresh(manual = false) {
   if (refreshing || busy.value || voiceActive.value || documentSaving.value) return;
+  inboxReady.value = false;
   const session = controller; refreshing = true;
   try {
     const status = await api('/status', null, session);
@@ -313,7 +369,7 @@ async function refresh(manual = false) {
     const id = chats.value.find(c => c.id === (selectedId.value || saved))?.id || chats.value[0]?.id;
     if (id && (!selectedId.value || manual || (!wasConnected && connected.value))) await selectChat(id);
   } catch (e) { if (e.name !== 'AbortError') { connected.value = false; error.value = e.message; } }
-  finally { if (session === controller) refreshing = false; }
+  finally { if (session === controller) { refreshing = false; inboxReady.value = true; } }
 }
 function addFiles(event) {
   addSelectedFiles(Array.from(event.target.files || []));
@@ -372,6 +428,7 @@ watch(scopeKey, () => {
   voice.stop(); voiceAvailable.value = false;
   controller.abort(); controller = new AbortController(); stopRecording();
   refreshing = false; busy.value = false; documentSaving.value = false; connected.value = false; chats.value = []; selectedId.value = ''; messages.value = [];
+  inboxReady.value = false;
   input.value = ''; taskRefs.value = []; clearAttachments(); downloadingFiles.value.clear(); threadId.value = null; cursor.value = null; error.value = ''; delivery.setScope(scopeKey.value);
   pendingRequests.value = []; activeJobId.value = null; progressText.value = ''; answerErrors.value = {}; submittingAnswers.value.clear();
   refresh();
@@ -413,6 +470,7 @@ onBeforeUnmount(() => { delivery.interrupt(); voice.stop(); clearInterval(timer)
       <div v-if="busy && !pendingRequests.length && !delivery.rows.some(row => row.delivery === 'sending')" class="codex-typing" role="status" aria-live="polite" aria-atomic="true"><span class="codex-typing-word">{{ progressText || 'Обрабатываю запрос' }}</span><span class="codex-typing-dots" /></div>
     </div>
     <div v-if="error" class="desktop-error" role="alert"><CodexGlyph name="alert" /><span>{{ error }}</span></div>
+    <div v-for="item in inboxItems" :key="item.id" class="codex-handoff" role="status"><span>{{ item.failed ? item.error : 'К обработке: ' + item.label }}</span><button v-if="item.failed" type="button" class="codex-action-btn" :disabled="busy" @click="inbox.retry(item.id)">Повторить</button><button type="button" class="codex-action-btn" :disabled="consumingInbox" aria-label="Убрать из очереди Кодекса" @click="inbox.remove(item.id)"><CodexGlyph name="close" /></button></div>
     <input ref="files" type="file" hidden multiple @change="addFiles" />
     <CodexVoicePanel v-if="voiceActive" :status="voiceStatus" :phase="voicePhase" :muted="voiceMuted" :caption="assistantCaption || userCaption" :playback-blocked="voicePlaybackBlocked"
       @stop="stopVoice" @mute="voice.toggleMute" @play="voice.play" />
@@ -434,3 +492,7 @@ onBeforeUnmount(() => { delivery.interrupt(); voice.stop(); clearInterval(timer)
 
 <style scoped src="./codexMessages.css"></style>
 <style scoped src="./desktopAssistant.css"></style>
+<style scoped>
+.codex-handoff { display:flex;align-items:center;gap:6px;padding:6px 12px;color:var(--codex-pane-muted);font-size:12px; }
+.codex-handoff > span { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+</style>
