@@ -4,6 +4,7 @@ import { useTeamChatStore, teamApi, teamError } from "@/stores/teamChatStore";
 import UiIcon from "./UiIcon.vue";
 import { useOpeningGestureGuard } from "@/composables/useOpeningGestureGuard";
 import { useCodexHandoff } from '@/composables/useCodexHandoff';
+import { copyText } from '@/utils/clipboard';
 const props = defineProps({ message: Object, suppressOpeningTouch: Boolean });
 const openingGesture = useOpeningGestureGuard(props.suppressOpeningTouch);
 const emit = defineEmits(["close", "deleted", "reply", "quote"]);
@@ -89,6 +90,9 @@ function react(emoji) {
       emoji: mine ? null : emoji,
     }),
   );
+}
+function copyMessage() {
+  return run(() => copyText(props.message.text, { container:panel.value }));
 }
 async function forward() {
   mode.value = "forward";
@@ -281,7 +285,7 @@ onBeforeUnmount(() => {
             type="button"
             class="menu-action"
             :disabled="busy"
-            @click="run(() => navigator.clipboard.writeText(message.text))"
+            @click="copyMessage"
           >
             <UiIcon name="copy" />Копировать
           </button>

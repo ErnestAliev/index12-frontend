@@ -7,6 +7,7 @@ import { useOpeningGestureGuard } from "@/composables/useOpeningGestureGuard";
 import { teamTaskUrl } from '@/utils/teamDestination';
 import { taskDate } from '@/utils/teamTasks';
 import { useCodexHandoff } from '@/composables/useCodexHandoff';
+import { copyText } from '@/utils/clipboard';
 const props = defineProps({
   task: Object,
   confirmOnly: Boolean,
@@ -21,6 +22,7 @@ const chat = useTeamChatStore(),
   error = ref(""),
   notice = ref('');
 const codex = useCodexHandoff();
+const actions = ref(null);
 function sendToCodex() {
   try { codex.task(props.task); emit('close'); }
   catch(e) { error.value = e.message; }
@@ -35,27 +37,10 @@ const summary = computed(() => [
   props.task.assignees?.length && `Кому: ${props.task.assignees.map(person => person.name).join(', ')}`,
   `Когда: ${taskDate(props.task)}`,
 ].filter(Boolean).join('\n'));
-async function writeClipboard(text) {
-  try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return; }
-  } catch { /* Older browsers may still support copying from a focused field. */ }
-  const field = document.createElement('textarea');
-  field.value = text;
-  field.setAttribute('readonly', '');
-  field.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
-  // Clipboard fallback must stay inside the modal's focus scope.
-  const parent = document.querySelector('dialog[open] .task-actions');
-  if (!parent) throw new Error('Не удалось скопировать');
-  parent.append(field);
-  try {
-    field.focus({ preventScroll: true }); field.select(); field.setSelectionRange(0, field.value.length);
-    if (!document.execCommand('copy')) throw new Error('Не удалось скопировать');
-  } finally { field.remove(); }
-}
 async function copy(text, message) {
   if (busy.value) return;
   busy.value = true; error.value = notice.value = '';
-  try { await writeClipboard(text); notice.value = message; }
+  try { await copyText(text, { container:actions.value }); notice.value = message; }
   catch { error.value = 'Не удалось скопировать. Попробуйте ещё раз'; }
   finally { busy.value = false; }
 }
@@ -101,7 +86,7 @@ async function remove() {
     :busy="busy"
     @close="emit('close')"
   >
-    <div class="task-actions" :class="{ confirming: confirm }">
+    <div ref="actions" class="task-actions" :class="{ confirming: confirm }">
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="notice" class="task-action-notice" role="status">{{ notice }}</p>
       <template v-if="confirm"
