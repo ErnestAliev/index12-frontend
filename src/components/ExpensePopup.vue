@@ -5,6 +5,7 @@ const keyboardNavigation = useInputModality();
 import UiIcon from '@/components/UiIcon.vue';
 import { ALL_PROJECTS, projectFields, projectSelection } from '@/utils/projectScope';
 import SubcategorySelect from './SubcategorySelect.vue';
+import OperationTaskSelect from './OperationTaskSelect.vue';
 import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import { useOperationStore } from '@/composables/useOperationStore';
 import { usePermissions } from '@/composables/usePermissions';
@@ -71,6 +72,7 @@ const defaultProjectId = computed(() => {
     return p ? p._id : null;
 });
 const description = ref(''), comment=ref('');
+const selectedTaskId = ref(props.operationToEdit?.taskId);
 
 const isSaving = ref(false);
 const errorMessage = ref('');
@@ -665,7 +667,8 @@ const processSave = async (preparedCategoryIds = []) => {
         subcategoryId: selectedSubcategoryId.value,
         categoryIds: preparedCategoryIds.length ? preparedCategoryIds : undefined,
         ...projectData,
-        description: description.value, comment:comment.value, cellIndex: targetCellIndex
+        description: description.value, comment:comment.value, cellIndex: targetCellIndex,
+        ...(selectedTaskId.value !== undefined ? { taskId:selectedTaskId.value } : {})
     };
 
     if (isIncomeOffsetMode.value && selectedIncomeOpId.value) {
@@ -1142,7 +1145,7 @@ watch(defaultProjectId, (defId) => {
           <ul v-if="showCategorySuggestions && categorySuggestionsList.length" class="bank-suggestions-list"><li v-for="(c, i) in categorySuggestionsList" :key="i" @mousedown.prevent="selectCategorySuggestion(c)">{{ c.name }}</li></ul>
       </div>
       <SubcategorySelect hide-selected-label v-model="selectedSubcategoryId" :disabled="isReadOnly" />
-      <slot name="task-field" />
+      <slot name="task-field"><OperationTaskSelect v-model="selectedTaskId" :operation="props.operationToEdit" :disabled="isReadOnly" /></slot>
       <textarea v-model="comment" class="operation-comment" placeholder="Комментарий" aria-label="Комментарий к расходу" maxlength="10000" rows="1" :disabled="isReadOnly"></textarea>
       <OperationDetails v-model="description" :operation="props.operationToEdit" :disabled="isReadOnly" @navigate="emit('close')" />
 

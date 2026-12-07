@@ -19,7 +19,7 @@ import TransferPopup from "./TransferPopup.vue";
 import TeamOperationShare from "./TeamOperationShare.vue";
 import { operationHistoryKey } from '@/composables/operationHistoryContext';
 import UiIcon from "./UiIcon.vue";
-import BaseSelect from "./BaseSelect.vue";
+import OperationTaskSelect from './OperationTaskSelect.vue';
 const props = defineProps({
   type: String,
   messageId: String,
@@ -32,11 +32,7 @@ const chat = useTeamChatStore(),
 const main = useMainStore();
 const ownerEditor = !!(props.messageId || props.operationId) && chat.me?.owner === true;
 const editing = !!(props.messageId || props.operationId);
-const selectedTaskId = ref(props.taskId || null), taskChoices = ref([]);
-const taskOptions = computed(() => [
-  { value:null, label:'Без задачи' },
-  ...taskChoices.value.map(task => ({ value:task._id, label:task.description || 'Задача' })),
-]);
+const selectedTaskId = ref(props.taskId || null), linkedTask = ref(null);
 const workspaceId = String(chat.me?.workspaceId || "");
 const actorId = chat.me?.actorId;
 provide(operationHistoryKey, { messageId: props.messageId });
@@ -147,17 +143,14 @@ async function load() {
       if (active) {
         operation.value = data.operation;
         operationSnapshot.value = data.snapshot;
-        selectedTaskId.value = data.task?._id || null;
-        taskChoices.value = data.task ? [data.task] : [];
+        selectedTaskId.value = data.task?._id || data.operation.taskId || null;
+        linkedTask.value = data.task || null;
         ready.value = true;
       }
     } else {
-      const [{ data }, { data: taskData }] = await Promise.all([
-        teamApi.get("/finance/options"), teamApi.get("/tasks"),
-      ]);
+      const {data} = await teamApi.get('/finance/options');
       if (active) {
         Object.assign(store, data);
-        taskChoices.value = taskData.tasks;
         ready.value = true;
       }
     }
@@ -199,7 +192,8 @@ async function submit(payload) {
               isTransfer: true,
               isWithdrawal: isSystemWithdrawal(payload),
             }
-          : payload;
+          : { ...payload };
+      data.taskId = selectedTaskId.value;
       await main.updateOperation(operation.value._id, data, {
         originalOperation: operation.value,
       });
@@ -278,9 +272,7 @@ onBeforeUnmount(() => {
         >
           <UiIcon name="close" /></button></template>
       <template #task-field>
-        <div class="input-spacing operation-task-field">
-          <BaseSelect v-model="selectedTaskId" :options="taskOptions" searchable hide-selected-label label="Задача" placeholder="Выбрать задачу" :disabled="busy || editing" />
-        </div>
+        <OperationTaskSelect v-model="selectedTaskId" :operation="operation" :current-task="linkedTask" :disabled="busy || (editing && !ownerEditor)" />
       </template>
     </component>
     <div v-else-if="ready" class="finance-loading">

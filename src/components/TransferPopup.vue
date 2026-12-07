@@ -5,6 +5,7 @@ const keyboardNavigation = useInputModality();
 import UiIcon from '@/components/UiIcon.vue';
 import { ALL_PROJECTS, projectFields, projectSelection } from '@/utils/projectScope';
 import SubcategorySelect from './SubcategorySelect.vue';
+import OperationTaskSelect from './OperationTaskSelect.vue';
 import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import { useOperationStore } from '@/composables/useOperationStore';
 import { usePermissions } from '@/composables/usePermissions';
@@ -71,6 +72,7 @@ const isInlineSaving = ref(false);
 const transferMode = ref('internal');
 const isWithdrawal = computed(() => transferMode.value === 'withdrawal');
 const description = ref(''), comment = ref('');
+const selectedTaskId = ref(props.transferToEdit?.taskId);
 const withdrawalRecipient = ref('');
 const recipientOptions = computed(() => [...new Set([...mainStore.individuals, ...mainStore.companies, ...mainStore.contractors].map(item => item.name).filter(Boolean))]);
 
@@ -551,6 +553,7 @@ const handleSave = async () => {
       fromIndividualId: fromIndividualId, toIndividualId: toIndividualId, 
       categoryId: finalCategoryId, subcategoryId: subcategoryId.value, transferPurpose: apiTransferPurpose,
       transferReason: null, description: description.value.trim(), comment: comment.value,
+      ...(selectedTaskId.value !== undefined ? { taskId:selectedTaskId.value } : {}),
       withdrawalRecipient: isWithdrawal.value ? withdrawalRecipient.value.trim() : null
   };
   
@@ -676,7 +679,7 @@ const closePopup = () => { emit('close'); };
         <BaseSelect hide-selected-label :model-value="categoryId" :options="categoryOptions" placeholder="Категория" label="Категория" :disabled="isReadOnly" @update:model-value="changeCategory" />
       </div>
       <SubcategorySelect hide-selected-label v-model="subcategoryId" :disabled="isReadOnly" />
-      <slot name="task-field" />
+      <slot name="task-field"><OperationTaskSelect v-model="selectedTaskId" :operation="props.transferToEdit" :disabled="isReadOnly" /></slot>
 
       <div v-if="isWithdrawal" class="input-spacing">
         <BaseSelect hide-selected-label searchable allow-custom v-model="withdrawalRecipient" :options="recipientOptions.map(name => ({ value: name, label: name }))" label="Получатель средств" placeholder="Получатель средств" :disabled="isReadOnly" />
