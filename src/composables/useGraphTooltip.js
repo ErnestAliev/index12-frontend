@@ -1,6 +1,7 @@
 /**
  * Shared utilities for graph tooltips (desktop and mobile)
  */
+import { copyText } from '@/utils/clipboard';
 
 // Keep clicks inside the card and on its own canvas for their local handlers.
 // A different canvas dismisses this instance while opening that chart's day.
@@ -35,27 +36,10 @@ export const downloadTextFile = (text, filename = 'chart-tooltip.txt') => {
     }
 };
 
-export const copyToClipboard = async (text) => {
+export const copyToClipboard = async (text, options) => {
     try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch (e) { }
-
-    // Fallback
-    try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        ta.style.top = '-9999px';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        const ok = document.execCommand('copy');
-        ta.remove();
-        return ok;
+        await copyText(text, options);
+        return true;
     } catch (e) {
         return false;
     }
@@ -140,6 +124,49 @@ export const formatTooltipAccountBalanceExportLine = (payload) => {
     const balanceText = accountLine.balanceText || `${formatNumber(accountLine.balance)} т`;
     return `${markerText ? `${markerText} ` : ''}${accountLine.name} — ${balanceText}`;
 };
+
+export const buildTooltipCopySections = (lines) => {
+    const headings = new Map(), sections = new Map();
+    const summary = lines.map((line,index) => ({ line,index })).filter(({line}) => /^\s*(Доход|Расход):/iu.test(String(line || '')));
+    const text = rows => [lines[0], ...rows].filter(line => line && line !== '---').map(formatTooltipAccountBalanceExportLine).join('\n');
+    const summaryIndex = summary[0]?.index ?? -1;
+    if (summary.length) {
+        sections.set('totals', { title:'Копировать итоги доходов и расходов', text:text(summary.map(row => row.line)) });
+        for (const row of summary) {
+            const key = String(row.index);
+            sections.set(key, { title:/^\s*Доход:/iu.test(row.line) ? 'Копировать итог доходов' : 'Копировать итог расходов', text:text([row.line]) });
+            headings.set(row.index, key);
+        }
+    }
+    lines.forEach((line,index) => {
+        const label = String(line || '').trim();
+        if (!/^Остатки на .*счетах(?:\s*\([^)]*\))?:?$/iu.test(label) && !['ДОХОДЫ','РАСХОДЫ','ПЕРЕВОДЫ'].includes(label)) return;
+        let end = index + 1;
+        while (end < lines.length && lines[end] !== '---') end++;
+        const subtotal = label === 'ДОХОДЫ' ? summary.find(row => /^\s*Доход:/iu.test(row.line))?.line : label === 'РАСХОДЫ' ? summary.find(row => /^\s*Расход:/iu.test(row.line))?.line : null;
+        const key = String(index);
+        sections.set(key, { title:'Копировать: ' + label.replace(/:$/, ''), text:text([subtotal, ...lines.slice(index,end)]) });
+        headings.set(index,key);
+    });
+    return { headings, sections, summaryIndex };
+};
+
+export const renderTooltipCopyHeading = (label, key, title, { color='var(--tooltip-text-main)', weight=400 } = {}) => `
+    <div class="tt-copy-heading">
+        <span class="tt-copy-heading-text" title="${escapeHtml(label)}" style="color:${color};font-weight:${weight};">${escapeHtml(label)}</span>
+        <button type="button" class="tt-btn tt-btn--copy tt-section-copy" data-tooltip-copy-section="${escapeHtml(key)}" aria-label="${escapeHtml(title)}" title="${escapeHtml(title)}" style="all:unset;cursor:pointer;width:26px;height:26px;display:flex;align-items:center;justify-content:center;flex:none;border:1px solid rgba(135,189,233,0.3);border-radius:6px;color:var(--tooltip-text-main);background:rgba(135,189,233,0.08);"><span class="tt-ico tt-ico-copy">${ICON_COPY}</span><span class="tt-ico tt-ico-check">${ICON_CHECK}</span></button>
+    </div>`;
+
+export const tooltipSectionCopyStyles = id => `
+    #${id} .tt-copy-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;margin-bottom:2px;}
+    #${id} .tt-copy-heading-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #${id} .tt-btn--copy[data-copy-status="ok"] .tt-ico-copy{display:none;}
+    #${id} .tt-btn--copy[data-copy-status="ok"] .tt-ico-check{display:flex;}
+    #${id} .tt-btn.tt-btn--copy[data-copy-status="ok"]{border-color:rgba(52,199,89,1)!important;background:rgba(52,199,89,.25)!important;}
+    #${id} .tt-btn.tt-btn--copy[data-copy-status="fail"]{border-color:rgba(255,59,48,1)!important;background:rgba(255,59,48,.14)!important;}
+    #${id} .tt-btn:focus-visible{outline:2px solid var(--tooltip-text-main);outline-offset:2px;}
+    @media(any-pointer:coarse){#${id} .tt-btn.tt-section-copy{width:44px!important;height:44px!important;}}
+`;
 
 export const renderTooltipAccountBalanceHtml = (payload) => {
     const accountLine = parseTooltipAccountBalanceLine(payload);

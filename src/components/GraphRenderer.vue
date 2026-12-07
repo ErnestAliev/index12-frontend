@@ -20,7 +20,10 @@ import {
   formatTooltipAccountBalanceExportLine,
   renderTooltipAccountBalanceHtml,
   shouldDismissGraphTooltip,
-  sortTooltipOperationsByCell
+  sortTooltipOperationsByCell,
+  buildTooltipCopySections,
+  renderTooltipCopyHeading,
+  tooltipSectionCopyStyles
 } from '@/composables/useGraphTooltip.js';
 
 // Unique tooltip element ids per component instance (GraphModal + main chart must not collide)
@@ -30,6 +33,7 @@ const TOOLTIP_STYLE_ID = `${TOOLTIP_EL_ID}-style`;
 
 // --- Tooltip copy/export helpers ---
 let lastTooltipExportText = '';
+let lastTooltipCopySections = new Map();
 let lastTooltipExportFilename = 'chart-tooltip.txt';
 
 // --- Tooltip interaction (hover delay + click-to-pin) - DESKTOP ONLY ---
@@ -390,6 +394,7 @@ const externalTooltipHandler = (context) => {
       styleEl = document.createElement('style');
       styleEl.id = TOOLTIP_STYLE_ID;
       styleEl.textContent = `
+        ${tooltipSectionCopyStyles(TOOLTIP_EL_ID)}
         #${TOOLTIP_EL_ID} .tt-btn{transition:background .12s ease,border-color .12s ease,transform .04s ease;color:var(--tooltip-text-main);}
         #${TOOLTIP_EL_ID} .tt-btn:hover{border-color:rgba(135,189,233,.9)!important;background:rgba(135,189,233,.25)!important;}
         #${TOOLTIP_EL_ID} .tt-btn:active{transform:translateY(1px);}
@@ -397,13 +402,6 @@ const externalTooltipHandler = (context) => {
         #${TOOLTIP_EL_ID} .tt-ico{display:flex;align-items:center;justify-content:center;}
         #${TOOLTIP_EL_ID} .tt-ico-check{display:none;}
 
-        /* When copy succeeded: show checkmark for a moment */
-        #${TOOLTIP_EL_ID}[data-copied="1"][data-copy-status="ok"] .tt-ico-copy{display:none;}
-        #${TOOLTIP_EL_ID}[data-copied="1"][data-copy-status="ok"] .tt-ico-check{display:flex;}
-        #${TOOLTIP_EL_ID}[data-copied="1"][data-copy-status="ok"] .tt-btn--copy{border-color:rgba(52,199,89,1)!important;background:rgba(52,199,89,.25)!important;}
-
-        /* When copy failed */
-        #${TOOLTIP_EL_ID}[data-copied="1"][data-copy-status="fail"] .tt-btn--copy{border-color:rgba(255,59,48,1)!important;background:rgba(255,59,48,.14)!important;}
       `;
       document.head.appendChild(styleEl);
     }
@@ -433,7 +431,7 @@ const externalTooltipHandler = (context) => {
     else document.body.appendChild(tooltipEl);
 
     tooltipEl.addEventListener('click', async (e) => {
-      const btn = e.target?.closest?.('#chartjs-tooltip-export-btn, #chartjs-tooltip-copy-btn');
+      const btn = e.target?.closest?.('#chartjs-tooltip-export-btn, #chartjs-tooltip-copy-btn, [data-tooltip-copy-section]');
       if (!btn) return;
 
       e.preventDefault();
@@ -443,18 +441,19 @@ const externalTooltipHandler = (context) => {
 
       if (btn.id === 'chartjs-tooltip-export-btn') {
         downloadTextFile(lastTooltipExportText, lastTooltipExportFilename);
-      } else if (btn.id === 'chartjs-tooltip-copy-btn') {
-        const ok = await copyToClipboard(lastTooltipExportText);
+      } else {
+        const text = btn.dataset.tooltipCopySection !== undefined ? lastTooltipCopySections.get(btn.dataset.tooltipCopySection)?.text : lastTooltipExportText;
+        if (!text) return;
+        const ok = await copyToClipboard(text, { container:tooltipEl });
 
         // UI feedback: swap icon to checkmark for ~1s (or red state on failure)
         try {
-          tooltipEl.dataset.copied = '1';
-          tooltipEl.dataset.copyStatus = ok ? 'ok' : 'fail';
+          tooltipEl.querySelectorAll('.tt-btn--copy[data-copy-status]').forEach(button => delete button.dataset.copyStatus);
+          btn.dataset.copyStatus = ok ? 'ok' : 'fail';
           if (tooltipCopyFeedbackTimer) clearTimeout(tooltipCopyFeedbackTimer);
           tooltipCopyFeedbackTimer = setTimeout(() => {
             try {
-              delete tooltipEl.dataset.copied;
-              delete tooltipEl.dataset.copyStatus;
+              delete btn.dataset.copyStatus;
             } catch (e) {}
           }, 1000);
         } catch (e) {}
@@ -540,6 +539,8 @@ const externalTooltipHandler = (context) => {
       .join('\n');
     lastTooltipExportFilename = 'chart-tooltip.txt';
 
+    const copySections = buildTooltipCopySections(bodyLines);
+    lastTooltipCopySections = copySections.sections;
     let innerHtml = '';
     bodyLines.forEach((line, i) => {
       if (line === '---') {
@@ -547,6 +548,7 @@ const externalTooltipHandler = (context) => {
         return;
       }
       if (!line) return;
+      if (i === copySections.summaryIndex) innerHtml += renderTooltipCopyHeading('Доходы и расходы', 'totals', copySections.sections.get('totals').title, { color:'var(--tooltip-text-label)', weight:600 });
 
       const accountBalanceLine = parseTooltipAccountBalanceLine(line);
       if (accountBalanceLine) {
@@ -619,7 +621,10 @@ const externalTooltipHandler = (context) => {
         ? 'white-space: normal; overflow-wrap: anywhere;'
         : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
       const style = `color:${color}; font-weight:${weight}; margin-bottom: 2px; ${textLayout}`;
-      innerHtml += `<div class="${isTransferRoute ? 'tt-transfer-route' : ''}" style="${style}">${escapeHtml(line)}</div>`;
+      const copyKey = copySections.headings.get(i);
+      innerHtml += copyKey !== undefined
+        ? renderTooltipCopyHeading(line, copyKey, copySections.sections.get(copyKey).title, { color, weight })
+        : `<div class="${isTransferRoute ? 'tt-transfer-route' : ''}" style="${style}">${escapeHtml(line)}</div>`;
     });
 
     tooltipEl.innerHTML = innerHtml;
