@@ -17,12 +17,17 @@ const chat = useTeamChatStore(),
 const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const own = computed(() => props.message.authorId === chat.me?.actorId);
 const canDelete = computed(() => chat.isOwner || own.value);
+const canMove = computed(() => canDelete.value && !props.message.locked && !['task','request'].includes(props.message.kind));
+const moveTasks = ref([]), moveQuery = ref(''), moveLoading = ref(false), moveVersion = ref(0);
+const moveRequestId = crypto.randomUUID();
+const visibleMoveTasks = computed(() => moveTasks.value.filter(task => task._id !== props.message.taskId && [task.description,task.projectName].join(' ').toLocaleLowerCase('ru').includes(moveQuery.value.trim().toLocaleLowerCase('ru'))));
 const title = computed(
   () =>
     ({
       actions: "Сообщение",
       edit: "Редактировать",
       forward: "Переслать",
+      move: "Переместить в",
       delete: "Удалить сообщение?",
     })[mode.value],
 );
@@ -104,6 +109,18 @@ function sendForward(target) {
     }),
   );
 }
+async function startMove() {
+  mode.value = 'move'; moveLoading.value = true; error.value = ''; moveQuery.value = '';
+  moveVersion.value = props.message.version || 0;
+  try { moveTasks.value = (await teamApi.get('/tasks')).data.tasks; }
+  catch(e) { error.value = teamError(e); }
+  finally { moveLoading.value = false; }
+}
+function moveTo(taskId) {
+  return run(() => chat.action(`/messages/${props.message._id}/move`, {
+    taskId, requestId:moveRequestId, expectedVersion:moveVersion.value,
+  }));
+}
 function save() {
   return run(() =>
     chat.action(
@@ -132,7 +149,7 @@ function keys(event) {
   }
   if (event.key !== "Tab") return;
   const items = [
-      ...panel.value.querySelectorAll("button:not(:disabled),textarea"),
+      ...panel.value.querySelectorAll("button:not(:disabled),input:not(:disabled),textarea"),
     ],
     first = items[0],
     last = items.at(-1);
@@ -187,6 +204,7 @@ onBeforeUnmount(() => {
       <section
         ref="panel"
         class="team-message-menu"
+        :class="{ 'moving-message':mode === 'move' }"
         :data-message-id="message._id"
         role="dialog"
         aria-modal="true"
@@ -254,6 +272,7 @@ onBeforeUnmount(() => {
           >
             <UiIcon name="send" />Переслать
           </button>
+          <button v-if="canMove" type="button" class="menu-action" :disabled="busy" @click="startMove"><UiIcon name="folder-open" />Переместить</button>
           <button
             v-if="message.text"
             type="button"
@@ -300,6 +319,16 @@ onBeforeUnmount(() => {
             <UiIcon name="chat" />{{ target.name }}
           </button></template
         >
+        <template v-else-if="mode === 'move'">
+          <input v-model="moveQuery" class="move-search" type="search" placeholder="Найти задачу" aria-label="Найти задачу для перемещения" :disabled="busy" />
+          <div class="move-targets" :aria-busy="moveLoading || busy">
+            <button v-if="message.taskId && !moveQuery.trim()" type="button" class="menu-action" :disabled="busy" @click="moveTo(null)"><UiIcon name="chat" />Общий чат</button>
+            <p v-if="moveLoading" role="status">Загрузка задач…</p>
+            <button v-for="task in visibleMoveTasks" :key="task._id" type="button" class="menu-action move-target" :disabled="busy || moveLoading" @click="moveTo(task._id)"><UiIcon name="check" /><span>{{ task.description }}<small v-if="task.projectName">{{ task.projectName }}</small></span></button>
+            <p v-if="!moveLoading && !visibleMoveTasks.length">Задачи не найдены</p>
+          </div>
+          <button type="button" class="menu-action" :disabled="busy" @click="mode = 'actions'">Назад</button>
+        </template>
         <template v-else-if="mode === 'delete'"
           ><button
             type="button"
@@ -411,6 +440,15 @@ onBeforeUnmount(() => {
 .menu-icon:hover {
   background: var(--codex-pane-hover, #ffffff0d);
 }
+.team-message-menu.moving-message { display:flex;flex-direction:column;overflow:hidden; }
+.moving-message > header,.moving-message > .menu-error { flex:none; }
+.move-search { flex:none;box-sizing:border-box;width:100%;min-height:44px;padding:8px 10px;margin:0 0 6px;border:1px solid var(--codex-pane-border);border-radius:6px;background:var(--codex-pane-bg);color:var(--codex-pane-text);font:inherit;font-size:14px; }
+.move-targets { flex:1 1 auto;min-height:0;max-height:50dvh;overflow:auto;overscroll-behavior:contain; }
+.move-targets > p { margin:8px 12px;font-size:13px;color:var(--codex-pane-muted); }
+.move-target { align-items:flex-start; }.move-target .ui-icon { flex:none;margin-top:2px; }
+.move-target > span { min-width:0;overflow-wrap:anywhere;white-space:normal;text-align:left;font-size:13px; }
+.move-target small { display:block;color:var(--codex-pane-muted);font-size:11px; }
+@media(any-pointer:coarse) { .move-search { font-size:16px; } }
 .menu-action.menu-danger,
 .menu-error {
   color: var(--codex-pane-danger, #f17c73);

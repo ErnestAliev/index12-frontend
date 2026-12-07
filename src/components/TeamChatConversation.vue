@@ -567,7 +567,8 @@ const normalMessages = computed(() =>
           : !m.taskId || m.kind === "task") &&
         (m.kind !== "task" || m.locked ||
           chat.state.tasks?.some((t) => t._id === m.taskId)) &&
-        !thread.value.deletedMessageIds?.includes(m._id),
+        !thread.value.deletedMessageIds?.includes(m._id) &&
+        !thread.value.movedMessageIds?.includes(m._id),
     )
     .sort(
       (a, b) =>
@@ -581,7 +582,7 @@ const shownMessages = computed(() => {
       ? search.result?.messages || []
       : [];
   }
-  const visible = rows.filter((m) => !m.deletedAt && !chat.messageDeletions[m._id]);
+  const visible = rows.filter((m) => !m.deletedAt && !chat.messageDeletions[m._id] && !thread.value.movedMessageIds?.includes(m._id));
   if (props.taskId || search.open || !hasTaskFilters(chat.taskFilters)) return visible;
   const tasks = filterTasks(chat.state.tasks || [], chat.taskFilters, chat.me.actorId), ids = new Set(tasks.map(task => task._id));
   const filtered = visible.filter(message => message.kind === 'task' ? ids.has(message.taskId) : !hasTaskFilters(chat.taskFilters, true) && message.authorId === chat.taskFilters.person);
@@ -590,6 +591,9 @@ const shownMessages = computed(() => {
   return filtered.sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a._id.localeCompare(b._id));
 });
 const linkLabels = useTeamLinkLabels({ messages: () => shownMessages.value, extraMessage: () => quoteView.value, active: () => props.active });
+watch(() => thread.value.movedMessageIds, ids => {
+  if (search.open && search.result?.messages?.some(row => ids?.includes(row._id))) search.close(false);
+}, { deep:true, flush:'sync' });
 function operationPhase(message) {
   const operation = message.financeOperation || message.operationShare;
   if (!operation || !['income', 'expense'].includes(operation.type)) return '';
@@ -730,6 +734,7 @@ watch(
     older.value = [...merged.values()].filter(
       (row) =>
         !thread.value.deletedMessageIds?.includes(row._id) &&
+        !thread.value.movedMessageIds?.includes(row._id) &&
         (props.taskId
           ? row.taskId === props.taskId
           : !row.taskId || row.kind === "task"),

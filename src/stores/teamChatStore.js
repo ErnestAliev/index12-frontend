@@ -539,6 +539,15 @@ export const useTeamChatStore = defineStore("teamChat", () => {
         if (index < 0) state.value.tasks.unshift(data.task);
         else state.value.tasks[index] = data.task;
       }
+      if (data.movedMessageId && data.message) {
+        const movedId = data.movedMessageId, destination = data.message.taskId || null;
+        for (const [taskId, bucket] of [[null,state.value], ...Object.entries(threads.value)]) {
+          bucket.messages = bucket.messages.filter(row => row._id !== movedId);
+          bucket.movedMessageIds = (bucket.movedMessageIds || []).filter(id => id !== movedId);
+          if (taskId !== destination) bucket.movedMessageIds.push(movedId);
+          if (taskId) threadTickets.set(taskId,(threadTickets.get(taskId) || 0) + 1);
+        }
+      }
       if (data.message) mergeMessage(data.message);
       if (data.deletedMessageId) {
         state.value.messages = state.value.messages.filter(
