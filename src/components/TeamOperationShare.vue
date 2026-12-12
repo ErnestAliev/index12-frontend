@@ -6,6 +6,7 @@ import OperationAudit from './OperationAudit.vue';
 const props = defineProps({ message: { type: Object, required: true } });
 const emit = defineEmits(["open"]);
 const share = computed(() => props.message.operationShare);
+const rows = computed(() => (share.value.rows || []).filter(row=>!/^Владелец сч[её]та/.test(row.label)).map(row=>({...row,label:row.label.replace(/^Сч[её]т/, 'Кошелёк')})));
 const amount = computed(
   () => share.value.rows.find((row) => row.label === "Сумма")?.value || "",
 );
@@ -31,7 +32,7 @@ const amount = computed(
         data-fragment-source
       >
         <tbody>
-          <tr v-for="row in share.rows" :key="row.label" :data-field="row.label">
+          <tr v-for="row in rows" :key="row.label" :data-field="row.label">
             <th scope="row">{{ row.label }}</th>
             <td><OperationText :text="row.value || '—'" :workspace-id="message.workspaceId" /></td>
           </tr>

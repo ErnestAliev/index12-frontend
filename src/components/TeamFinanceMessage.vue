@@ -27,13 +27,13 @@ const rows = computed(() => {
     key, label, value: value(key, fallback) || '—', section,
   });
   if (op.type === 'transfer') {
-    add('Счёт списания', 'Со счёта', op.accounts?.[0]);
-    add('Владелец счёта списания', 'Отправитель');
-    add('Счёт зачисления', op.isWithdrawal ? 'Кому' : 'На счёт', op.accounts?.[1]);
-    if (!op.isWithdrawal) add('Владелец счёта зачисления', 'Получатель');
+    add('Кошелёк списания', 'Из кошелька', op.accounts?.[0]);
+
+    add('Кошелёк зачисления', op.isWithdrawal ? 'Кому' : 'В кошелёк', op.accounts?.[1]);
+
   } else {
-    add('Счёт', op.type === 'income' ? 'На счёт' : 'Со счёта', op.accounts?.[0]);
-    add('Владелец счёта', 'Владелец');
+    add('Кошелёк', op.type === 'income' ? 'В кошелёк' : 'Из кошелька', op.accounts?.[0]);
+
     const party = op.type === 'income' ? 'От кого' : 'Кому';
     add(party, party, op.partyName);
   }

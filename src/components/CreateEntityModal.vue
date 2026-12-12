@@ -21,7 +21,7 @@ const registryModel = computed({ get: () => ({ ...legalData.value, name: newItem
 // Entity name for display
 const entityDisplayName = computed(() => {
   const names = {
-    accounts: 'счет',
+    accounts: 'кошелёк',
     companies: 'компанию',
     individuals: 'физлицо',
     contractors: 'контрагента',
@@ -33,7 +33,7 @@ const entityDisplayName = computed(() => {
 
 const entityTitleName = computed(() => {
   const names = {
-    accounts: 'Новый счет',
+    accounts: 'Новый кошелёк',
     companies: 'Новая компания',
     individuals: 'Новое физлицо',
     contractors: 'Новый контрагент',

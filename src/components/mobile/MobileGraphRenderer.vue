@@ -387,7 +387,6 @@ const externalTooltipHandler = (context) => {
         #${TOOLTIP_EL_ID} .tt-ico{display:flex;align-items:center;justify-content:center;}
         #${TOOLTIP_EL_ID} .tt-ico-check{display:none;}
 
-
         /* Mobile overlay mode */
         @media (max-width: 768px) {
           #${TOOLTIP_EL_ID} {
@@ -806,8 +805,6 @@ watch(
   { immediate: true }
 );
 
-
-
 // 🟢 3. НАКОПИТЕЛЬНЫЕ ИТОГИ (SUMMARIES)
 // Ключевая цель: summaries НЕ должны зависеть от выбранного окна.
 // Мы считаем от начального баланса + ВСЕ операции, которые уже известны (и preloaded выше).
@@ -980,7 +977,6 @@ const closingTimelineForSummaries = computed(() => {
 
   return { keys, balances, closingByKey };
 });
-
 
 // NOTE: accountBalancesByDateKey removed - now showing current balances with label instead
 
@@ -1155,7 +1151,7 @@ const accountBalancesByDateKey = computed(() => {
       
       balancesByAccount[accId] = {
         _id: accId,
-        name: acc.name || 'Счет',
+        name: acc.name || 'Кошелёк',
         balance,
         isExcluded: !!acc.isExcluded
       };
@@ -1476,7 +1472,7 @@ const getTooltipOperationList = (ops) => {
 
       let compName = '---';
       if (isTax) {
-        compName = op.companyId?.name || op.individualId?.name || 'Компания';
+        compName = op.documentCompanyId?.name || 'Организация';
       }
 
       return {
@@ -1599,7 +1595,6 @@ const chartData = computed(() => {
 
   const balanceBars = (balanceBarData.value || []).slice(0, labels.length);
   const balanceCols = (balanceColors.value || []).slice(0, labels.length);
-
 
   // Keep tooltip details accessible for tooltip callbacks
   tooltipDetails.value = {
@@ -1744,7 +1739,7 @@ const chartOptions = computed(() => {
             const dayAccountActivity = dateKey ? accountActivityByDateKey.value.get(dateKey) : null;
 
             let tooltipAccountRows = [];
-            let accountSectionTitle = 'Остатки на счетах:';
+            let accountSectionTitle = 'Остатки на кошельках:';
 
             if (dateAccountBalances && Object.keys(dateAccountBalances).length > 0) {
               tooltipAccountRows = Object.values(dateAccountBalances);
@@ -1758,7 +1753,7 @@ const chartOptions = computed(() => {
 
               if (visibleAccs.length > 0) {
                 tooltipAccountRows = visibleAccs;
-                accountSectionTitle = 'Остатки на счетах (текущие):';
+                accountSectionTitle = 'Остатки на кошельках (текущие):';
               }
             }
 
@@ -1774,7 +1769,7 @@ const chartOptions = computed(() => {
               lines.push(accountSectionTitle);
               tooltipAccountRows.forEach(acc => {
                 const bal = Number(acc.balance) || 0;
-                const name = acc.name || 'Счет';
+                const name = acc.name || 'Кошелёк';
                 lines.push(buildTooltipAccountBalanceLine({
                   name,
                   balance: bal,

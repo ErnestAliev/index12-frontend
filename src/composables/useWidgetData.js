@@ -35,7 +35,6 @@ export function useWidgetData() {
 
     // 1. Financial Stats (System Benchmark)
     const financialStats = computed(() => {
-        const balances = new Map();
         let systemTotalBalance = 0;
 
         // Берем уже отфильтрованные счета из mainStore
@@ -46,18 +45,10 @@ export function useWidgetData() {
 
             systemTotalBalance += balance;
 
-            const cId = getId(acc.companyId);
-            const iId = getId(acc.individualId);
-            const ownerId = cId || iId;
-
-            if (ownerId) {
-                const current = balances.get(ownerId) || 0;
-                balances.set(ownerId, current + balance);
-            }
         });
 
         const maxBalance = systemTotalBalance > 0 ? systemTotalBalance : 1;
-        return { balances, maxBalance };
+        return { maxBalance };
     });
 
     // 2. Color Definition
@@ -75,7 +66,7 @@ export function useWidgetData() {
     // 3. Main Data Retrieval Function
     const getWidgetItems = (widgetKey, isForecastActive = false) => {
         const k = widgetKey;
-        const { balances, maxBalance } = financialStats.value;
+        const { maxBalance } = financialStats.value;
         const pickNum = (obj) => toNum(obj?.balance ?? obj?.futureBalance ?? obj?.endBalance ?? obj?.totalForecast ?? obj?.total ?? obj?.value ?? obj?.sum ?? obj?.amount);
         const getItemKey = (obj) => String(getId(obj) ?? obj?._id ?? obj?.id ?? obj?.key ?? '');
 
@@ -115,67 +106,7 @@ export function useWidgetData() {
             let tooltipText = '';
             const itemId = getId(item);
 
-            // ACCOUNTS
-            if (k === 'accounts') {
-                const cId = getId(item.companyId);
-                const iId = getId(item.individualId);
-                const ownerId = cId || iId;
-
-                color = getStatusColor(currentVal, maxBalance);
-
-                if (ownerId) {
-                    hasLink = true;
-                    let ownerName = 'Владелец';
-
-                    const companies = Array.isArray(mainStore.companies) ? mainStore.companies : [];
-                    const individuals = Array.isArray(mainStore.individuals) ? mainStore.individuals : [];
-
-                    if (cId) {
-                        const c = companies.find(x => String(x._id) === String(cId));
-                        if (c) ownerName = c.name;
-                    } else if (iId) {
-                        const i = individuals.find(x => String(x._id) === String(iId));
-                        if (i) ownerName = i.name;
-                    }
-                    tooltipText = `Владелец: ${ownerName}`;
-                }
-            }
-
-            // COMPANIES
-            else if (k === 'companies') {
-                const accounts = Array.isArray(mainStore.currentAccountBalances) ? mainStore.currentAccountBalances : [];
-                const companyAccounts = accounts.filter(acc => String(getId(acc.companyId)) === String(itemId));
-
-                if (companyAccounts.length > 0) {
-                    hasLink = true;
-                    const accNames = companyAccounts.map(a => a.name).join(', ');
-                    tooltipText = `Счета: ${accNames}`;
-
-                    const totalBalance = balances.get(itemId) || 0;
-                    color = getStatusColor(totalBalance, maxBalance);
-                } else {
-                    tooltipText = 'Нет связанных счетов';
-                    color = null;
-                }
-            }
-
-            // INDIVIDUALS
-            else if (k === 'individuals') {
-                const accounts = Array.isArray(mainStore.currentAccountBalances) ? mainStore.currentAccountBalances : [];
-                const linkedAccounts = accounts.filter(acc => String(getId(acc.individualId)) === String(itemId));
-
-                if (linkedAccounts.length > 0) {
-                    hasLink = true;
-                    const accNames = linkedAccounts.map(a => a.name).join(', ');
-                    tooltipText = `Связан со счетом: ${accNames}`;
-
-                    const totalBalance = balances.get(itemId) || 0;
-                    color = getStatusColor(totalBalance, maxBalance);
-                } else {
-                    hasLink = false;
-                    color = null;
-                }
-            }
+            if (k === 'accounts') color = getStatusColor(currentVal, maxBalance);
 
             return {
                 ...item,
@@ -199,15 +130,6 @@ export function useWidgetData() {
             return current.map(item => mapItem(item, futureMap, 'absolute'));
         }
 
-        if (k === 'companies') {
-            const current = Array.isArray(mainStore.currentCompanyBalances) ? mainStore.currentCompanyBalances : [];
-            const future = Array.isArray(mainStore.futureCompanyBalances) ? mainStore.futureCompanyBalances : [];
-
-            // futureCompanyBalances must contain absolute balances at the forecast end-date
-            const futureMap = new Map(future.map(i => [getItemKey(i), pickNum(i)]));
-            return current.map(item => mapItem(item, futureMap, 'absolute'));
-        }
-
         if (k === 'individuals') {
             const current = Array.isArray(mainStore.currentIndividualBalances) ? mainStore.currentIndividualBalances : [];
             const future = Array.isArray(mainStore.futureIndividualChanges) ? mainStore.futureIndividualChanges : [];
@@ -222,12 +144,7 @@ export function useWidgetData() {
             const future = Array.isArray(mainStore.futureContractorChanges) ? mainStore.futureContractorChanges : [];
             const futureMap = new Map(future.map(c => [getItemKey(c), pickNum(c)]));
 
-            let list = current.map(item => mapItem(item, futureMap, 'delta'));
-
-            const companies = Array.isArray(mainStore.companies) ? mainStore.companies : [];
-            const myCompanyNames = new Set(companies.map(c => (c.name || '').trim().toLowerCase()));
-
-            return list.filter(c => !myCompanyNames.has((c.name || '').trim().toLowerCase()));
+            return current.map(item => mapItem(item, futureMap, 'delta'));
         }
 
         if (k === 'projects') {
@@ -280,7 +197,6 @@ export function useWidgetData() {
             const futureMap = new Map(future.map(c => [getItemKey(c), pickNum(c)]));
             return current.map(item => mapItem(item, futureMap, 'absolute'));
         }
-
 
         // LIABILITIES
         if (k === 'liabilities') {

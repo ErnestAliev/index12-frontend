@@ -48,9 +48,9 @@ const isFilterActive = computed(() => {
 // --- ACCOUNT VISIBILITY MODE (open / hidden / all) ---
 const visibilityMode = computed(() => mainStore.accountVisibilityMode);
 const visibilityTitle = computed(() => {
-  if (visibilityMode.value === 'hidden') return 'Показывать только скрытые счета';
-  if (visibilityMode.value === 'all') return 'Показывать открытые и скрытые счета';
-  return 'Показывать только открытые счета';
+  if (visibilityMode.value === 'hidden') return 'Показывать только скрытые кошелька';
+  if (visibilityMode.value === 'all') return 'Показывать открытые и скрытые кошелька';
+  return 'Показывать только открытые кошелька';
 });
 const showOpenActive = computed(() => visibilityMode.value === 'all' || visibilityMode.value === 'open');
 const showHiddenActive = computed(() => visibilityMode.value === 'all' || visibilityMode.value === 'hidden');
@@ -160,7 +160,6 @@ const getId = (field) => {
 };
 
 const financialStats = computed(() => {
-    const balances = new Map(); 
     let systemTotalBalance = 0; 
 
     const sourceAccounts = mainStore.currentAccountBalances || [];
@@ -173,20 +172,11 @@ const financialStats = computed(() => {
         
         systemTotalBalance += balance;
 
-        const cId = getId(acc.companyId);
-        const iId = getId(acc.individualId);
-        const ownerId = cId || iId;
-
-        if (ownerId) {
-            const current = balances.get(ownerId) || 0;
-            const newTotal = current + balance; 
-            balances.set(ownerId, newTotal);
-        }
     });
 
     const maxBalance = systemTotalBalance > 0 ? systemTotalBalance : 1;
 
-    return { balances, maxBalance };
+    return { maxBalance };
 });
 
 const getStatusColor = (currentBalance, totalSystemBalance) => {
@@ -242,7 +232,7 @@ const processedItems = computed(() => {
   else if (sortMode.value === 'asc') items.sort((a, b) => (a.balance || 0) - (b.balance || 0));
   else items.sort((a, b) => (a.order || 0) - (b.order || 0));
 
-  const { balances, maxBalance } = financialStats.value;
+  const { maxBalance } = financialStats.value;
 
   return items.map(item => {
       let color = null;
@@ -251,57 +241,7 @@ const processedItems = computed(() => {
 
       const itemId = getId(item); 
 
-      if (props.widgetKey === 'accounts') {
-          color = getStatusColor(item.balance, maxBalance);
-
-          const cId = getId(item.companyId);
-          const iId = getId(item.individualId);
-          const ownerId = cId || iId;
-          
-          if (ownerId) {
-              hasLink = true;
-              let ownerName = 'Владелец';
-              if (cId) {
-                  const c = mainStore.companies.find(x => x._id === cId);
-                  if (c) ownerName = c.name;
-              } else if (iId) {
-                  const i = mainStore.individuals.find(x => x._id === iId);
-                  if (i) ownerName = i.name;
-              }
-              tooltipText = `Владелец: ${ownerName}`;
-          }
-      }
-      
-      else if (props.widgetKey === 'companies') {
-          const totalBalance = balances.get(itemId) || 0;
-          color = getStatusColor(totalBalance, maxBalance);
-
-          const companyAccounts = mainStore.currentAccountBalances.filter(acc => getId(acc.companyId) === itemId);
-
-          if (companyAccounts.length > 0) {
-              hasLink = true;
-              const accNames = companyAccounts.map(a => a.name).join(', ');
-              tooltipText = `Счета: ${accNames}`;
-          } else {
-              hasLink = false;
-              tooltipText = 'Нет связанных счетов';
-          }
-      }
-
-      else if (props.widgetKey === 'individuals') {
-          const linkedAccounts = mainStore.currentAccountBalances.filter(acc => getId(acc.individualId) === itemId);
-
-          if (linkedAccounts.length > 0) {
-              hasLink = true;
-              const accNames = linkedAccounts.map(a => a.name).join(', ');
-              tooltipText = `Связан со счетом: ${accNames}`;
-              const totalBalance = balances.get(itemId) || 0;
-              color = getStatusColor(totalBalance, maxBalance);
-          } else {
-              hasLink = false;
-              color = null; 
-          }
-      }
+      if (props.widgetKey === 'accounts') color = getStatusColor(item.balance, maxBalance);
 
       return {
           ...item,
@@ -452,7 +392,7 @@ const formatSignedMoney = (amount, sign) => {
             class="action-square-btn visibility-btn" 
             :class="{ active: showOpenActive }" 
             @click.stop="mainStore.toggleOpenVisibility()" 
-            :title="showOpenActive ? 'Отключить открытые счета' : 'Включить открытые счета'"
+            :title="showOpenActive ? 'Отключить открытые кошелька' : 'Включить открытые кошелька'"
         >
             <svg v-if="openEyeIcon === 'eye'" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -469,7 +409,7 @@ const formatSignedMoney = (amount, sign) => {
             class="action-square-btn visibility-btn" 
             :class="{ active: showHiddenActive }" 
             @click.stop="mainStore.toggleHiddenVisibility()" 
-            :title="showHiddenActive ? 'Отключить скрытые счета' : 'Включить скрытые счета'"
+            :title="showHiddenActive ? 'Отключить скрытые кошелька' : 'Включить скрытые кошелька'"
         >
             <svg v-if="hiddenEyeIcon === 'eye'" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>

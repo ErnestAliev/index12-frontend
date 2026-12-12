@@ -36,8 +36,7 @@ const filters = ref({
   amount: '',
   fromAccount: '',
   toAccount: '',
-  fromOwner: '',
-  toOwner: ''
+
 });
 
 // --- ХЕЛПЕРЫ ДЛЯ ОТОБРАЖЕНИЯ ТЕКСТА ---
@@ -57,20 +56,8 @@ const formatDateReadable = (dateVal) => {
 };
 
 // Получение имени владельца
-const getOwnerName = (ownerId) => {
-    if (!ownerId) return '-';
-    const [type, id] = ownerId.split('-');
-    if (type === 'company') {
-        const c = companies.value.find(x => x._id === id);
-        return c ? c.name : '-';
-    } else if (type === 'individual') {
-        const i = individuals.value.find(x => x._id === id);
-        return i ? i.name : '-';
-    }
-    return '-';
-};
 
-// Получение имени счета
+// Получение имени кошелька
 const getAccountName = (accId) => {
     const acc = accounts.value.find(a => a._id === accId);
     return acc ? acc.name : '-';
@@ -87,12 +74,6 @@ const toInputDate = (dateVal) => {
   return `${year}-${month}-${day}`;
 };
 
-const getOwnerId = (compId, indId) => {
-  if (compId) return typeof compId === 'object' ? `company-${compId._id}` : `company-${compId}`;
-  if (indId) return typeof indId === 'object' ? `individual-${indId._id}` : `individual-${indId}`;
-  return null;
-};
-
 const loadTransfers = () => {
   const allOps = mainStore.allOperationsFlat;
   const onlyTransfers = allOps.filter(op => 
@@ -105,8 +86,6 @@ const loadTransfers = () => {
   localItems.value = onlyTransfers
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .map(t => {
-      const fromOwnerId = getOwnerId(t.fromCompanyId, t.fromIndividualId);
-      const toOwnerId = getOwnerId(t.toCompanyId, t.toIndividualId);
 
       return {
         _id: t._id,
@@ -118,9 +97,9 @@ const loadTransfers = () => {
         amount: Math.abs(t.amount),
         amountFormatted: formatNumber(Math.abs(t.amount)),
         fromAccountId: t.fromAccountId?._id || t.fromAccountId,
-        fromOwnerId: fromOwnerId,
+
         toAccountId: t.toAccountId?._id || t.toAccountId,
-        toOwnerId: toOwnerId,
+
         isDeleted: false
       };
     });
@@ -147,13 +126,11 @@ const filteredItems = computed(() => {
         if (!itemAmount.includes(searchAmount)) return false;
     }
 
-    // Счета
+    // Кошельки
     if (filters.value.fromAccount && item.fromAccountId !== filters.value.fromAccount) return false;
     if (filters.value.toAccount && item.toAccountId !== filters.value.toAccount) return false;
 
     // Владельцы
-    if (filters.value.fromOwner && item.fromOwnerId !== filters.value.fromOwner) return false;
-    if (filters.value.toOwner && item.toOwnerId !== filters.value.toOwner) return false;
 
     return true;
   });
@@ -162,8 +139,7 @@ const filteredItems = computed(() => {
 const isFilterActive = computed(() => {
     const f = filters.value;
     return f.dateRange.from !== null || f.dateRange.to !== null || 
-           f.amount !== '' || f.fromAccount !== '' || f.toAccount !== '' || 
-           f.fromOwner !== '' || f.toOwner !== '';
+           f.amount !== '' || f.fromAccount !== '' || f.toAccount !== '';
 });
 
 const totalSum = computed(() => filteredItems.value.reduce((acc, item) => acc + (item.amount || 0), 0));
@@ -182,14 +158,14 @@ const exportToCSV = () => {
     return;
   }
 
-  const headers = ['Дата', 'Отправитель', 'Счет От', 'Сумма', 'Счет Куда', 'Получатель', 'Категория / Подкатегория'];
+  const headers = ['Дата', 'Кошелёк списания', 'Сумма', 'Кошелёк зачисления', 'Категория / Подкатегория'];
   const rows = filteredItems.value.map(item => [
     formatDateDisplay(item.date),
-    getOwnerName(item.fromOwnerId),
+
     getAccountName(item.fromAccountId),
     item.amountFormatted,
     getAccountName(item.toAccountId),
-    getOwnerName(item.toOwnerId),
+
     item.categoryDetail
   ]);
 
@@ -363,8 +339,7 @@ const cancelDelete = () => { if (isDeleting.value) return; showDeleteConfirm.val
           </div>
         </div>
       </div>
-     
-      
+
       <!-- ИТОГИ ПО ФИЛЬТРУ -->
       <div class="totals-bar" v-if="isFilterActive">
           <div class="total-item">
@@ -384,18 +359,11 @@ const cancelDelete = () => { if (isDeleting.value) return; showDeleteConfirm.val
         </div>
         
         <!-- Отправитель -->
-        <div class="filter-col col-owner">
-           <select v-model="filters.fromOwner" class="filter-input filter-select ui-select">
-              <option value="">Отправитель (Все)</option>
-              <optgroup label="Компании"><option v-for="c in companies" :key="c._id" :value="`company-${c._id}`">{{ c.name }}</option></optgroup>
-              <optgroup label="Физлица"><option v-for="i in individuals" :key="i._id" :value="`individual-${i._id}`">{{ i.name }}</option></optgroup>
-           </select>
-        </div>
 
-        <!-- Счет От -->
+        <!-- Кошелёк От -->
         <div class="filter-col col-acc">
            <select v-model="filters.fromAccount" class="filter-input filter-select ui-select">
-              <option value="">Счет От (Все)</option>
+              <option value="">Кошелёк От (Все)</option>
               <option v-for="a in accounts" :key="a._id" :value="a._id">{{ a.name }}</option>
            </select>
         </div>
@@ -405,22 +373,15 @@ const cancelDelete = () => { if (isDeleting.value) return; showDeleteConfirm.val
            <input type="text" v-model="filters.amount" class="filter-input" placeholder="Сумма..." />
         </div>
 
-        <!-- Счет Куда -->
+        <!-- Кошелёк Куда -->
         <div class="filter-col col-acc">
            <select v-model="filters.toAccount" class="filter-input filter-select ui-select">
-              <option value="">Счет Куда (Все)</option>
+              <option value="">Кошелёк Куда (Все)</option>
               <option v-for="a in accounts" :key="a._id" :value="a._id">{{ a.name }}</option>
            </select>
         </div>
 
         <!-- Получатель -->
-        <div class="filter-col col-owner">
-           <select v-model="filters.toOwner" class="filter-input filter-select ui-select">
-              <option value="">Получатель (Все)</option>
-              <optgroup label="Компании"><option v-for="c in companies" :key="c._id" :value="`company-${c._id}`">{{ c.name }}</option></optgroup>
-              <optgroup label="Физлица"><option v-for="i in individuals" :key="i._id" :value="`individual-${i._id}`">{{ i.name }}</option></optgroup>
-           </select>
-        </div>
 
         <div class="filter-col col-trash"></div>
       </div>
@@ -437,11 +398,8 @@ const cancelDelete = () => { if (isDeleting.value) return; showDeleteConfirm.val
           </div>
 
           <!-- Отправитель -->
-          <div class="col-owner">
-             <span class="text-cell" :title="item.fromOwnerName || 'Владелец не указан'">{{ item.fromOwnerName || '—' }}</span>
-          </div>
 
-          <!-- Счет От -->
+          <!-- Кошелёк От -->
           <div class="col-acc">
             <span class="text-cell" :title="getAccountName(item.fromAccountId)">{{ getAccountName(item.fromAccountId) }}</span>
           </div>
@@ -451,15 +409,12 @@ const cancelDelete = () => { if (isDeleting.value) return; showDeleteConfirm.val
               <span class="text-cell amount-text">{{ item.amountFormatted }}</span>
           </div>
 
-          <!-- Счет Куда -->
+          <!-- Кошелёк Куда -->
           <div class="col-acc">
             <span class="text-cell" :title="getAccountName(item.toAccountId)">{{ getAccountName(item.toAccountId) }}</span>
           </div>
 
           <!-- Получатель -->
-          <div class="col-owner">
-             <span class="text-cell" :title="item.toOwnerName || 'Владелец не указан'">{{ item.toOwnerName || '—' }}</span>
-          </div>
 
           <div class="col-trash">
             <button class="delete-btn" @click="askDelete(item)" title="Удалить">

@@ -30,7 +30,6 @@ import {
 const TOOLTIP_EL_ID = `chartjs-custom-tooltip-${Math.random().toString(36).slice(2)}`;
 const TOOLTIP_STYLE_ID = `${TOOLTIP_EL_ID}-style`;
 
-
 // --- Tooltip copy/export helpers ---
 let lastTooltipExportText = '';
 let lastTooltipCopySections = new Map();
@@ -951,7 +950,6 @@ const closingTimelineForSummaries = computed(() => {
   return { keys, balances, closingByKey };
 });
 
-
 // NOTE: accountBalancesByDateKey removed - now showing current balances with label instead
 
 const _findLastKeyBefore = (sortedKeys, targetKey) => {
@@ -1117,7 +1115,7 @@ const accountBalancesByDateKey = computed(() => {
       
       balancesByAccount[accId] = {
         _id: accId,
-        name: acc.name || 'Счет',
+        name: acc.name || 'Кошелёк',
         balance,
         isExcluded: !!acc.isExcluded
       };
@@ -1500,7 +1498,7 @@ const getTooltipOperationList = (ops) => {
 
       let compName = '---';
       if (isTax) {
-        compName = op.companyId?.name || op.individualId?.name || 'Компания';
+        compName = op.documentCompanyId?.name || 'Организация';
       }
 
       return {
@@ -1625,7 +1623,6 @@ const chartData = computed(() => {
   const expenseFloatColorsByDay = (expenseFloatColors.value || []).slice(0, labels.length);
   const incomeFloatByDay = (incomeFloatData.value || []).slice(0, labels.length);
   const incomeFloatColorsByDay = (incomeFloatColors.value || []).slice(0, labels.length);
-
 
   // Keep tooltip details accessible for tooltip callbacks
   tooltipDetails.value = {
@@ -1779,8 +1776,8 @@ const chartOptions = computed(() => {
               if (visibleAccs.length > 0) {
                 tooltipAccountRows = visibleAccs;
                 tooltipAccountOptions = {
-                  openTitle: 'Остатки на открытых счетах (текущие):',
-                  hiddenTitle: 'Остатки на скрытых счетах (текущие):'
+                  openTitle: 'Остатки на открытых кошельках (текущие):',
+                  hiddenTitle: 'Остатки на скрытых кошельках (текущие):'
                 };
               }
             }
@@ -1795,8 +1792,8 @@ const chartOptions = computed(() => {
             const pushGroupedBalances = (accountRows, options = {}) => {
               const openRows = accountRows.filter((acc) => !acc?.isExcluded);
               const hiddenRows = accountRows.filter((acc) => !!acc?.isExcluded);
-              const openTitle = options.openTitle || 'Остатки на открытых счетах:';
-              const hiddenTitle = options.hiddenTitle || 'Остатки на скрытых счетах:';
+              const openTitle = options.openTitle || 'Остатки на открытых кошельках:';
+              const hiddenTitle = options.hiddenTitle || 'Остатки на скрытых кошельках:';
 
               if (!openRows.length && !hiddenRows.length) return;
 
@@ -1804,7 +1801,7 @@ const chartOptions = computed(() => {
                 lines.push(openTitle);
                 openRows.forEach((acc) => {
                   const bal = Number(acc.balance) || 0;
-                  const name = acc.name || 'Счет';
+                  const name = acc.name || 'Кошелёк';
                   lines.push(buildTooltipAccountBalanceLine({
                     name,
                     balance: bal,
@@ -1819,7 +1816,7 @@ const chartOptions = computed(() => {
                 lines.push(hiddenTitle);
                 hiddenRows.forEach((acc) => {
                   const bal = Number(acc.balance) || 0;
-                  const name = acc.name || 'Счет';
+                  const name = acc.name || 'Кошелёк';
                   lines.push(buildTooltipAccountBalanceLine({
                     name,
                     balance: bal,

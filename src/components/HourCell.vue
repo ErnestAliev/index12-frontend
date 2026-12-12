@@ -102,8 +102,6 @@ const isPhantom = computed(() => {
     return props.operation?.isPhantom === true;
 });
 
-
-
 // 🟢 4. Детектор ОТКРЫТОЙ предоплаты / Сделки / Транша (Оранжевый)
 
 const isWorkActOp = computed(() => {
@@ -153,9 +151,7 @@ const getPrimaryCategoryValueForChip = (op) => {
 const chipLabel = computed(() => {
   const op = props.operation;
   if (!op) return '';
-  
 
-  
   if (isWorkActOp.value) return 'Отработано';
   
   if (isTechnicalOp.value) return op.description || 'Техническая операция';
@@ -266,25 +262,6 @@ const tooltipAccount = computed(() => {
   return mainAccount;
 });
 
-const tooltipOwner = computed(() => {
-  const op = props.operation;
-  if (!op) return TOOLTIP_EMPTY;
-  const baseOwner = op.companyId
-    ? resolveEntityName(op.companyId, mainStore.companies)
-    : (op.individualId ? resolveEntityName(op.individualId, mainStore.individuals) : TOOLTIP_EMPTY);
-  if (!isTransferOp.value) return baseOwner;
-  const from = op.fromCompanyId
-    ? resolveEntityName(op.fromCompanyId, mainStore.companies)
-    : (op.fromIndividualId ? resolveEntityName(op.fromIndividualId, mainStore.individuals) : TOOLTIP_EMPTY);
-  const to = op.toCompanyId
-    ? resolveEntityName(op.toCompanyId, mainStore.companies)
-    : (op.toIndividualId ? resolveEntityName(op.toIndividualId, mainStore.individuals) : TOOLTIP_EMPTY);
-  if (from !== TOOLTIP_EMPTY && to !== TOOLTIP_EMPTY) return `${from} -> ${to}`;
-  if (from !== TOOLTIP_EMPTY) return from;
-  if (to !== TOOLTIP_EMPTY) return to;
-  return baseOwner;
-});
-
 const tooltipContractor = computed(() => {
   const op = props.operation;
   if (!op) return TOOLTIP_EMPTY;
@@ -318,8 +295,7 @@ const operationTooltipRows = computed(() => {
   return [
     { label: 'Дата', value: tooltipDate.value },
     { label: 'Сумма', value: tooltipAmount.value },
-    { label: 'Счет', value: tooltipAccount.value },
-    { label: 'Владелец', value: tooltipOwner.value },
+    { label: 'Кошелёк', value: tooltipAccount.value },
     { label: 'Контрагент', value: tooltipContractor.value },
     { label: 'Проект', value: tooltipProject.value },
     { label: 'Категория', value: tooltipCategory.value },
@@ -331,7 +307,7 @@ const operationTooltipRows = computed(() => {
 const hasOperationTooltip = computed(() => operationTooltipRows.value.length > 0);
 const phantomChipTitle = computed(() => {
   if (!isPhantom.value) return '';
-  return props.operation?.phantomKind === 'restricted' ? 'Нет доступа' : 'Скрытый счет';
+  return props.operation?.phantomKind === 'restricted' ? 'Нет доступа' : 'Скрытый кошелёк';
 });
 const phantomTooltipText = computed(() => {
   if (!showOperationTooltip.value || !isPhantom.value) return '';
@@ -445,8 +421,6 @@ const buildGroupDragPreview = (operationIds) => {
   return container;
 };
 
-
-
 const onAddClick = (event) => {
   if (props.selectionModeActive) return;
   emit('add-operation', event, props.cellIndex);
@@ -538,9 +512,7 @@ const onDrop = (event) => {
            transfer: isTransferOp, 
            income: operation.type==='income' && !isWithdrawalOp && !isCreditIncomeOp, 
            expense: operation.type==='expense' && !isWithdrawalOp && !isTechnicalOp && !isTransferOp,
-           
 
-           
            withdrawal: isWithdrawalOp,
             'work-act': isWorkActOp,
             technical: isTechnicalOp, 
@@ -638,7 +610,6 @@ const onDrop = (event) => {
 .hour-cell:nth-child(odd) {
   background-color: var(--cell-bg-odd);
 }
-
 
 .hour-cell.drag-over { 
   background: var(--cell-bg-dragover); 

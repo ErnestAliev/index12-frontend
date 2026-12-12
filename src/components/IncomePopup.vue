@@ -12,9 +12,6 @@ import { usePermissions } from '@/composables/usePermissions';
 import { formatNumber } from '@/utils/formatters.js';
 import { formatAmountInput, formatAmountInputEvent } from '@/utils/amountInput.js';
 import BaseSelect from './BaseSelect.vue';
-import AccountOwnerRepairModal from './AccountOwnerRepairModal.vue';
-import { useAccountOwnerRepair } from '@/composables/useAccountOwnerRepair';
-import { buildAccountOwnerOptions, getAccountOwnerKey } from '@/utils/accountOwnership.js';
 import { useManagedCounterparty } from '@/composables/useManagedCounterparty';
 import ConfirmationPopup from './ConfirmationPopup.vue';
 import InfoModal from './InfoModal.vue'; 
@@ -51,7 +48,6 @@ const canManageAccounts = computed(() => permissions.isAdmin.value);
 const amount = ref('');
 const amountInput = ref(null);
 const selectedAccountId = ref(null);
-const selectedOwner = ref(null); 
 const selectedContractorValue = ref(null); 
 const selectedProjectIds = ref([]);
 const primaryProjectId = computed(() => (selectedProjectIds.value && selectedProjectIds.value.length ? selectedProjectIds.value[0] : null));
@@ -74,7 +70,6 @@ const description = ref(''), comment=ref('');
 const selectedTaskId = ref(props.operationToEdit?.taskId);
 
 // СТАТУС ОПЕРАЦИИ
- 
 
 // InfoModal
 const showInfoModal = ref(false);
@@ -89,8 +84,7 @@ const showError = (msg, title = 'Внимание') => {
 
 // --- СОСТОЯНИЯ ---
 // Removed: showCashChoiceModal and showSpecialCashInfo - no longer needed
-const accountCreationPlaceholder = ref('Название счета');
-
+const accountCreationPlaceholder = ref('Название кошелька');
 
 const errorMessage = ref('');
 const isCloneMode = ref(false);
@@ -114,11 +108,6 @@ const isCreatingProject = ref(false); const newProjectName = ref(''); const newP
 const isCreatingCategory = ref(false); const newCategoryName = ref(''); const newCategoryInput = ref(null);
 const showAccountSuggestions = ref(false); const showCategorySuggestions = ref(false);
 
-const showCreateOwnerModal = ref(false);
-const ownerTypeToCreate = ref('company'); 
-const newOwnerName = ref('');
-const newOwnerInputRef = ref(null);
-
 const showCreateContractorModal = ref(false);
 const contractorTypeToCreate = ref('contractor'); 
 const newContractorNameInput = ref('');
@@ -127,7 +116,6 @@ const newContractorInputRef = ref(null);
 const isProgrammaticAccount = ref(false);
 const isProgrammaticCategory = ref(false);
 const isProgrammaticContractor = ref(false);
-const isProgrammaticOwner = ref(false);
 
 // --- HELPERS ---
 const toInputDate = (dateObj) => { 
@@ -173,8 +161,6 @@ const isRetailClientSelected = computed(() => {
     if (!selectedContractorValue.value) return false;
     return mainStore.retailIndividualId && selectedContractorValue.value === `ind_${mainStore.retailIndividualId}`;
 });
-
-
 
 const isEditMode = computed(() => !!props.operationToEdit && !isCloneMode.value);
 const isProtectedMode = computed(() => {
@@ -227,27 +213,6 @@ const handleContractorInputBlur = () => { setTimeout(() => { showContractorBankS
 const handleContractorInputFocus = () => { if (newContractorNameInput.value.length >= 2) showContractorBankSuggestions.value = true; };
 watch(newContractorNameInput, (val) => { if (!isProgrammaticContractor.value) showContractorBankSuggestions.value = val.length >= 2; });
 
-const showOwnerBankSuggestions = ref(false);
-const ownerBankSuggestionsList = computed(() => {
-    if (ownerTypeToCreate.value !== 'company') return [];
-    const query = newOwnerName.value.trim().toLowerCase();
-    if (query.length < 2) return [];
-    return knownBanks.filter(bank => {
-        const nameMatch = bank.name.toLowerCase().includes(query);
-        const keywordMatch = bank.keywords && bank.keywords.some(k => k.toLowerCase().includes(query));
-        return nameMatch || keywordMatch;
-    }).slice(0, 5);
-});
-const selectOwnerBankSuggestion = (bank) => {
-    isProgrammaticOwner.value = true;
-    newOwnerName.value = bank.name;
-    showOwnerBankSuggestions.value = false;
-    nextTick(() => { newOwnerInputRef.value?.focus(); isProgrammaticOwner.value = false; });
-};
-const handleOwnerInputBlur = () => { setTimeout(() => { showOwnerBankSuggestions.value = false; }, 200); };
-const handleOwnerInputFocus = () => { if (newOwnerName.value.length >= 2) showOwnerBankSuggestions.value = true; };
-watch(newOwnerName, (val) => { if (!isProgrammaticOwner.value) showOwnerBankSuggestions.value = val.length >= 2; });
-
 const accountSuggestionsList = computed(() => {
     const query = newAccountName.value.trim().toLowerCase();
     if (query.length < 2) return [];
@@ -278,20 +243,6 @@ const handleCategoryInputBlur = () => { setTimeout(() => { showCategorySuggestio
 const handleCategoryInputFocus = () => { if (newCategoryName.value.length >= 2) showCategorySuggestions.value = true; };
 watch(newCategoryName, (val) => { if (isProgrammaticCategory.value) return; showCategorySuggestions.value = val.length >= 2; });
 
-const getOwnerName = (acc) => {
-    if (acc.companyId) {
-        const cId = (typeof acc.companyId === 'object') ? acc.companyId._id : acc.companyId;
-        const c = mainStore.companies.find(comp => comp._id === cId);
-        return c ? c.name : 'Компания';
-    }
-    if (acc.individualId) {
-        const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId;
-        const i = mainStore.individuals.find(ind => ind._id === iId);
-        return i ? i.name : 'Физлицо';
-    }
-    return null;
-};
-
 // 🟢 OPTIONS С ДИНАМИЧЕСКИМ БАЛАНСОМ 🟢
 const accountOptions = computed(() => {
   const targetDate = createSmartDate(editableDate.value);
@@ -300,7 +251,7 @@ const accountOptions = computed(() => {
   const opts = mainStore.currentAccountBalances
     .filter(acc => permissions.canAccessAccount(acc._id))
     .map(acc => {
-    const owner = getOwnerName(acc);
+
     let displayBalance = acc.balance || 0;
     if (isFuture && mainStore.getBalanceAtDate) {
         displayBalance = mainStore.getBalanceAtDate(acc._id, targetDate);
@@ -308,8 +259,7 @@ const accountOptions = computed(() => {
     const option = {
         value: acc._id,
         label: acc.name, 
-        subLabel: owner, 
-        tooltip: owner ? `Владелец: ${owner}` : 'Нет привязки',
+
         isSpecial: false
     };
     if (permissions.canSeeAccountBalance(acc._id)) {
@@ -324,16 +274,11 @@ const accountOptions = computed(() => {
   return opts;
 });
 
-const ownerOptions = computed(() => buildAccountOwnerOptions(
-  mainStore, permissions.shouldShowBalance.value ? formatNumber : null,
-));
-
-// 🟢 КОНТРАГЕНТЫ
 const managedParty = useManagedCounterparty({
-  store: mainStore, selected: selectedContractorValue, accountId: selectedAccountId,
-  operation: () => props.operationToEdit,
-  canChoose: () => !mainStore.chatFinance && (!props.operationToEdit || isCloneMode.value || !!props.operationToEdit.purchaseGroupId),
-  canAccess: id => permissions.canAccessAccount(id), direction: 'income'
+  store:mainStore, selected:selectedContractorValue, accountId:selectedAccountId,
+  operation:()=>props.operationToEdit,
+  canChoose:()=>!mainStore.chatFinance && (!props.operationToEdit || isCloneMode.value || !!props.operationToEdit.purchaseGroupId),
+  canAccess:id=>permissions.canAccessAccount(id), direction:'income',
 });
 const { isManaged: isManagedCounterparty, peerAccountId: purchaseAccountId, peerOptions: purchaseAccountOptions } = managedParty;
 
@@ -354,7 +299,7 @@ const contractorOptions = computed(() => {
   });
 
   if (managedParty.ownOptions.value.length) {
-    opts.push({ label: 'Мои компании', isHeader: true });
+    opts.push({ label: 'Другие кошельки', isHeader: true });
     opts.push(...managedParty.ownOptions.value);
   }
   if (!mainStore.chatFinance) opts.push({ isActionRow: true });
@@ -387,12 +332,6 @@ const popupThemeClass = computed(() => {
     return 'theme-default';
 });
 
-
-
-
-
-
-
 const mainButtonText = computed(() => {
     if (isCloneMode.value) return 'Создать копию';
     if (isEditMode.value) return 'Сохранить';
@@ -407,22 +346,6 @@ const mainButtonClass = computed(() => {
 const myCreditsProjectId = computed(() => {
     const p = mainStore.projects.find(x => x.name.trim().toLowerCase() === 'мои кредиты');
     return p ? p._id : null;
-});
-
-const isOwnerSelectVisible = true;
-const { showOwnerRepair, ownerRepairItems, ensureAccountOwnership, hydrateAccountOwners, onOwnerRepairSaved } = useAccountOwnerRepair({
-    onError: showError,
-    routes: [{ key: 'account', label: 'Счёт', accountId: selectedAccountId, ownerKey: selectedOwner, creating: isCreatingAccount }],
-    ready: computed(() => !isInitialLoad.value),
-    enabled: computed(() => canEdit.value),
-    existing: computed(() => !!props.operationToEdit),
-});
-
-// --- WATCHERS ---
-watch(selectedAccountId, (newVal) => {
-    if (!newVal || isInitialLoad.value) return;
-    const acc = mainStore.accounts.find(a => a._id === newVal);
-    selectedOwner.value = getAccountOwnerKey(acc, mainStore.companies, mainStore.individuals);
 });
 
 watch(selectedContractorValue, (newVal) => {
@@ -504,8 +427,7 @@ const buildCounterpartyDefaultsPayload = () => {
 };
 
 const preparePayload = (options = {}) => {
-    let cId = null, iId = null;
-    if (selectedOwner.value) { const [type, id] = selectedOwner.value.split('-'); if (type === 'company') cId = id; else iId = id; }
+
     let contrId = null, contrIndId = null;
     if (selectedContractorValue.value) { const [type, id] = selectedContractorValue.value.split('_'); if (type === 'contr') contrId = id; else if (type === 'ind') contrIndId = id; }
 
@@ -522,7 +444,7 @@ const preparePayload = (options = {}) => {
         amount: finalAmount, 
         date: createSmartDate(editableDate.value), 
         accountId: selectedAccountId.value,
-        companyId: cId, individualId: iId,
+        
         contractorId: contrId, counterpartyIndividualId: contrIndId,
         ...(isManagedCounterparty.value ? { purchaseAccountId: purchaseAccountId.value } : {}),
         categoryId: selectedCategoryId.value,
@@ -539,9 +461,8 @@ const handleSave = async (options = {}) => {
     if (!rawAmount || rawAmount <= 0) { showError('Введите сумму'); return; }
     const purchaseError = managedParty.validate();
     if (purchaseError) { showError(purchaseError); return; }
-    if (!selectedAccountId.value) { ensureAccountOwnership(); if (!showOwnerRepair.value) showError('Выберите счет'); return; }
-    if (!ensureAccountOwnership()) return;
-    
+    if (!selectedAccountId.value) { showError('Выберите кошелёк'); return; }
+
     const payload = preparePayload(options);
     const counterpartyDefaults = buildCounterpartyDefaultsPayload();
     if (props.submitOperation) {
@@ -552,14 +473,6 @@ const handleSave = async (options = {}) => {
         return;
     }
 
-    try {
-        await mainStore.saveAccountOwners([{ accountId: selectedAccountId.value, ownerKey: selectedOwner.value }]);
-    } catch (e) {
-        console.error('Account-owner sync error:', e);
-        showError('Ошибка привязки владельца к счету: ' + (e.message || e));
-        return;
-    }
-    
     // 🟢 ВЕРСИЯ 63.4: При создании нового дохода (не редактировании)
     // закрываем попап мгновенно и создаем операцию в фоне.
     if (!isEditMode.value) {
@@ -628,8 +541,7 @@ onMounted(async () => {
         selectedSubcategoryId.value = op.subcategoryId?._id || op.subcategoryId || null;
         description.value=op.description||'';comment.value=op.comment||'';
         if (op.date) editableDate.value = toInputDate(new Date(op.date));
-        if (op.companyId) selectedOwner.value = `company-${op.companyId._id || op.companyId}`;
-        else if (op.individualId) selectedOwner.value = `individual-${op.individualId._id || op.individualId}`;
+
         if (op.contractorId) selectedContractorValue.value = `contr_${op.contractorId._id || op.contractorId}`;
         else if (op.counterpartyIndividualId) selectedContractorValue.value = `ind_${op.counterpartyIndividualId._id || op.counterpartyIndividualId}`;
         managedParty.restore(op);
@@ -641,7 +553,6 @@ onMounted(async () => {
         selectedProjectIds.value = [defaultProjectId.value ?? null];
     }
     await nextTick();
-    hydrateAccountOwners();
     isInitialLoad.value = false;
 });
 
@@ -660,14 +571,10 @@ watch(defaultProjectId, (defId) => {
 }, { immediate: true });
 const closePopup = () => emit('close');
 
-
-
-
-
 const openCashChoice = () => { startCashCreation(); };
 
 const startCashCreation = () => {
-    accountCreationPlaceholder.value = 'Название кассы';
+    accountCreationPlaceholder.value = 'Название кошелька';
     newAccountName.value = '';
     isCreatingSpecialAccount.value = false;  // Больше не создаем особые кассы
     isCreatingCashRegister.value = true;  // Всегда обычная касса
@@ -675,8 +582,8 @@ const startCashCreation = () => {
     selectedAccountId.value = null;
     nextTick(() => newAccountInput.value?.focus());
 };
-const handleAccountChange = (val) => { if (val === '--CREATE_NEW--') { selectedAccountId.value = null; accountCreationPlaceholder.value = 'Название счета'; showAccountInput(); } else { selectedAccountId.value = val; } };
-const showAccountInput = () => { isCreatingSpecialAccount.value = false; accountCreationPlaceholder.value = 'Название счета'; isCreatingAccount.value = true; nextTick(() => newAccountInput.value?.focus()); };
+const handleAccountChange = (val) => { if (val === '--CREATE_NEW--') { selectedAccountId.value = null; accountCreationPlaceholder.value = 'Название кошелька'; showAccountInput(); } else { selectedAccountId.value = val; } };
+const showAccountInput = () => { isCreatingSpecialAccount.value = false; accountCreationPlaceholder.value = 'Название кошелька'; isCreatingAccount.value = true; nextTick(() => newAccountInput.value?.focus()); };
 const cancelCreateAccount = () => { isCreatingAccount.value = false; newAccountName.value = ''; isCreatingSpecialAccount.value = false; isCreatingCashRegister.value = false; };
 const saveNewAccount = async () => {
     const name = newAccountName.value.trim(); 
@@ -684,28 +591,21 @@ const saveNewAccount = async () => {
 
     const isCashRegister = isCreatingCashRegister.value;
     const isExcluded = isCreatingSpecialAccount.value;
-    
-    let cId = null, iId = null; 
-    if (selectedOwner.value) { 
-        const [t, id] = selectedOwner.value.split('-'); 
-        if (t==='company') cId=id; else iId=id; 
-    }
-    
+
     // Close form immediately
     cancelCreateAccount();
     
     // Create in background
     mainStore.addAccount({ 
         name, 
-        companyId: cId, 
-        individualId: iId,  
+
         isCashRegister,  // Касса
         isExcluded      // Особая
     }).then(newItem => {
         selectedAccountId.value = newItem._id;
     }).catch(e => {
         console.error(e);
-        showError('Ошибка при создании счета: ' + e.message);
+        showError('Ошибка при создании кошелька: ' + e.message);
     });
 };
 
@@ -756,33 +656,9 @@ const saveNewCategory = async () => {
     });
 };
 
-const openCreateOwnerModal = (type) => {
-    ownerTypeToCreate.value = type;
-    newOwnerName.value = '';
-    showCreateContractorModal.value = false;
-    showCreateOwnerModal.value = true;
-    nextTick(() => newOwnerInputRef.value?.focus());
-};
-const cancelCreateOwner = () => { showCreateOwnerModal.value = false; newOwnerName.value = ''; if (!selectedOwner.value) selectedOwner.value = null; };
-const saveNewOwner = async () => {
-    const name = newOwnerName.value.trim(); 
-    if (!name) return;
-    
-    showCreateOwnerModal.value = false;
-    
-    const createFunc = ownerTypeToCreate.value === 'company' ? mainStore.addCompany : mainStore.addIndividual;
-    createFunc(name).then(item => {
-        selectedOwner.value = `${ownerTypeToCreate.value}-${item._id}`;
-    }).catch(e => {
-        console.error(e);
-        showError('Ошибка создания владельца: ' + e.message);
-    });
-};
-
 const openCreateContractorModal = (type, initialName = '') => {
     contractorTypeToCreate.value = type;
     newContractorNameInput.value = initialName.trim();
-    showCreateOwnerModal.value = false;
     showCreateContractorModal.value = true;
     nextTick(() => newContractorInputRef.value?.focus());
 };
@@ -814,8 +690,8 @@ const handleMainAction = async () => {
     if (isProtectedMode.value) return;
     const rawAmount = parseFloat(String(amount.value).replace(/\s/g, '')) || 0;
     if (rawAmount <= 0) { showError('Пожалуйста, введите сумму операции.'); return; }
-    if (!selectedAccountId.value) { ensureAccountOwnership(); if (!showOwnerRepair.value) showError('Необходимо выбрать счет зачисления.'); return; }
-    if (!ensureAccountOwnership()) return;
+    if (!selectedAccountId.value) { showError('Необходимо выбрать кошелёк зачисления.'); return; }
+
     if (!selectedContractorValue.value) { showError('Необходимо выбрать плательщика.'); return; }
     
     await handleSave();
@@ -841,11 +717,11 @@ const handleMainAction = async () => {
 
       <!-- СЧЕТ -->
       <div v-if="!isCreatingAccount" class="input-spacing" :class="{ 'is-disabled': isReadOnly }">
-          <BaseSelect hide-selected-label v-model="selectedAccountId" :options="accountOptions" placeholder="Куда (Счет)" label="Куда (Счет)" @change="handleAccountChange" :disabled="isReadOnly">
+          <BaseSelect hide-selected-label v-model="selectedAccountId" :options="accountOptions" placeholder="В кошелёк" label="В кошелёк" @change="handleAccountChange" :disabled="isReadOnly">
               <template #action-item v-if="canManageAccounts">
                   <div class="dual-action-row">
-                      <button @click="showAccountInput" class="btn-dual-action left">Создать счет</button>
-                      <button @click="openCashChoice" class="btn-dual-action right"> Создать кассу</button>
+                      <button @click="showAccountInput" class="btn-dual-action left">Создать кошелёк</button>
+                      <button @click="openCashChoice" class="btn-dual-action right"> Наличный кошелёк</button>
                   </div>
               </template>
           </BaseSelect>
@@ -858,22 +734,6 @@ const handleMainAction = async () => {
       </div>
 
       <!-- ВЛАДЕЛЕЦ СЧЁТА -->
-      <div v-if="isOwnerSelectVisible && !showCreateOwnerModal" class="input-spacing">
-          <BaseSelect hide-selected-label v-model="selectedOwner" :options="ownerOptions" placeholder="Владельцы счетов" label="Владельцы счетов" :disabled="isReadOnly || mainStore.chatFinance">
-              <template #action-item v-if="canEdit && !mainStore.chatFinance">
-                  <div class="dual-action-row">
-                      <button @click="openCreateOwnerModal('company')" class="btn-dual-action left">+ Создать Компанию</button>
-                      <button @click="openCreateOwnerModal('individual')" class="btn-dual-action right">+ Создать Физлицо</button>
-                  </div>
-              </template>
-          </BaseSelect>
-      </div>
-      <div v-else-if="isOwnerSelectVisible" class="inline-create-form input-spacing relative">
-          <input type="text" v-model="newOwnerName" :placeholder="ownerTypeToCreate === 'company' ? 'Название компании' : 'Имя Физлица'" ref="newOwnerInputRef" @keyup.enter="saveNewOwner" @keyup.esc="cancelCreateOwner" @blur="handleOwnerInputBlur" @focus="handleOwnerInputFocus" autocomplete="off" />
-          <button @click="saveNewOwner" class="btn-inline-save">✓</button>
-          <button type="button" @click="cancelCreateOwner" class="btn-inline-cancel ui-icon-button" aria-label="Отменить"><UiIcon name="close" /></button>
-          <ul v-if="showOwnerBankSuggestions && ownerBankSuggestionsList.length" class="bank-suggestions-list"><li v-for="(bank, idx) in ownerBankSuggestionsList" :key="idx" @mousedown.prevent="selectOwnerBankSuggestion(bank)">{{ bank.name }}</li></ul>
-      </div>
 
       <!-- КОНТРАГЕНТ -->
       <div v-if="!showCreateContractorModal" class="input-spacing">
@@ -894,7 +754,7 @@ const handleMainAction = async () => {
       </div>
 
       <div v-if="isManagedCounterparty" class="input-spacing">
-        <BaseSelect hide-selected-label v-model="purchaseAccountId" :options="purchaseAccountOptions" label="Счёт списания второй компании" placeholder="Счёт списания второй компании" :disabled="isReadOnly" />
+        <BaseSelect hide-selected-label v-model="purchaseAccountId" :options="purchaseAccountOptions" label="Второй кошелёк" placeholder="Второй кошелёк" :disabled="isReadOnly" />
       </div>
 
       <div v-if="!isCreatingProject" class="input-spacing" :class="{ 'is-disabled': isReadOnly }">
@@ -921,7 +781,6 @@ const handleMainAction = async () => {
       <textarea v-model="comment" class="operation-comment" placeholder="Комментарий" aria-label="Комментарий к доходу" maxlength="10000" rows="1" :disabled="isReadOnly"></textarea>
       <OperationDetails v-model="description" :operation="props.operationToEdit" :disabled="isReadOnly" @navigate="emit('close')" />
 
-      
       <div class="custom-input-box input-spacing has-value date-box" :class="{ 'is-disabled': isProtectedMode }">
           <div class="input-inner-content">
               <div class="date-display-row">
@@ -952,13 +811,10 @@ const handleMainAction = async () => {
 
     </div>
 
-
     <!-- Removed: Cash choice modal -->
 
-    <AccountOwnerRepairModal v-if="showOwnerRepair" :items="ownerRepairItems" @close="showOwnerRepair = false" @saved="onOwnerRepairSaved" />
-
     <InfoModal 
-       v-if="showInfoModal && !showOwnerRepair"
+       v-if="showInfoModal"
        :title="infoModalTitle" 
        :message="infoModalMessage" 
        @close="showInfoModal = false"
@@ -1105,7 +961,6 @@ h3 { margin: 0; margin-bottom: 1.5rem; font-size: 22px; font-weight: 700; color:
   .popup-content { width: 100%; max-width: none; }
 }
 
-.smart-create-owner { border-top: 1px solid #E0E0E0; margin-top: 1.5rem; padding-top: 1.5rem; }
 .smart-create-title { font-size: 18px; font-weight: 600; color: #1a1a1a; text-align: center; margin-top: 0; margin-bottom: 1.5rem; }
 .smart-create-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 1.5rem; }
 .smart-create-tabs button { flex: 1; padding: 12px; font-size: 14px; font-weight: 500; border: 1px solid #E0E0E0; border-radius: 8px; background: #FFFFFF; color: #333; cursor: pointer; transition: all 0.2s; }

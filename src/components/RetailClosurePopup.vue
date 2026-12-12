@@ -62,37 +62,7 @@ const displayData = computed(() => {
 
     // Компания
     let compName = '---';
-    if (op.companyId) {
-        if (typeof op.companyId === 'object') compName = op.companyId.name;
-        else {
-            const c = mainStore.companies.find(x => x._id === op.companyId);
-            if (c) compName = c.name;
-        }
-    } else if (op.individualId) {
-         if (typeof op.individualId === 'object') compName = op.individualId.name;
-         else {
-             const i = mainStore.individuals.find(x => x._id === op.individualId);
-             if (i) compName = i.name;
-         }
-    }
-
-    // Счет (если есть, хотя у списания работ счета нет, но вдруг)
-    // Обычно у списания розницы accountId = null. 
-    // Но если вдруг логика изменится и мы будем списывать деньги, то покажем.
-    // В данном контексте "Счет поступления" скорее относится к тому, куда пришли деньги в авансе,
-    // но в самой операции списания (Expense без счета) этой информации нет. 
-    // Если пользователь просит "Счет поступления", возможно он имеет в виду "На какой счет" упали деньги ранее?
-    // Но в операции списания работ счета нет. Оставим поле, если оно будет заполнено.
-    let accName = '---'; 
-    if (op.accountId) {
-         if (typeof op.accountId === 'object') accName = op.accountId.name;
-         else {
-             const a = mainStore.accounts.find(x => x._id === op.accountId);
-             if (a) accName = a.name;
-         }
-    } else {
-        accName = 'Без счета (Акт)';
-    }
+    if (op.documentCompanyId) compName = op.documentCompanyId.name || mainStore.companies.find(company=>company._id===op.documentCompanyId)?.name || 'Организация';
 
     return {
         date: new Date(op.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }),

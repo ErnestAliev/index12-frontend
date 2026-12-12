@@ -1,10 +1,10 @@
 <script setup>
 import UiIcon from '@/components/UiIcon.vue';
+import WalletListEditor from './WalletListEditor.vue';
 import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue';
 import draggable from 'vuedraggable';
 import { useMainStore } from '@/stores/mainStore';
 import { usePermissions } from '@/composables/usePermissions';
-import AccountPickerModal from './AccountPickerModal.vue';
 import MultiSelectModal from './MultiSelectModal.vue'; 
 import DateRangePicker from './DateRangePicker.vue';
 import CompanyDetailsModal from './CompanyDetailsModal.vue';
@@ -23,7 +23,7 @@ import { getDefaultTaxPercentByName, normalizeTaxRegime } from '@/utils/companyT
  * * ДАТА: 2025-12-07
  * * ИЗМЕНЕНИЯ:
  * 1. (LOGIC) Усилена логика сохранения флага isExcluded.
- * 2. (UI) Область исключенных счетов теперь всегда видна в редакторе счетов.
+ * 2. (UI) Область исключенных счетов теперь всегда видна в редакторе кошельков.
  */
 
 const props = defineProps({
@@ -39,8 +39,8 @@ const emit = defineEmits(['close', 'save', 'stats-change']);
 
 const mainStore = useMainStore();
 const permissions = usePermissions();
-const localItems = ref([]); 
-const ownerItems = ref([]); 
+const localItems = ref([]);
+const walletEditor = ref(null); 
 const otherItems = ref([]); 
 
 // 🟢 СПИСОК: Исключенные элементы (только для счетов)
@@ -74,7 +74,7 @@ const cashRegisterItems = ref([]);
 // --- Тип редактора ---
 const titleLower = props.title.toLowerCase();
 // Use prop if available, otherwise guess from title
-const isAccountEditor = props.entityType === 'accounts' || titleLower.includes('счет');
+const isAccountEditor = props.entityType === 'accounts' || (titleLower.includes('счет') || titleLower.includes('кошел'));
 const isContractorEditor = props.entityType === 'contractors' || titleLower.includes('контрагент');
 const isCompanyEditor = props.entityType === 'companies' || titleLower.includes('компани');
 const isIndividualEditor = props.entityType === 'individuals' || titleLower.includes('физлиц');
@@ -84,7 +84,7 @@ const isCategoryEditor = props.entityType === 'categories' || titleLower.include
 let entityPath = props.entityType || '';
 if (!entityPath) {
   const t = titleLower;
-  if (t.includes('счет')) entityPath = 'accounts'; // Fixed from 'счета' to 'счет' to match 'счетов'
+  if (t.includes('счет') || t.includes('кошел')) entityPath = 'accounts'; // Fixed from 'счета' to 'счет' to match 'счетов'
   else if (t.includes('компани')) entityPath = 'companies';
   else if (t.includes('контрагент')) entityPath = 'contractors';
   else if (t.includes('проект')) entityPath = 'projects';
@@ -101,20 +101,10 @@ else if (isCategoryEditor) entityNameSingular = 'категорию';
 else if (isIndividualEditor) entityNameSingular = 'физлицо';
 
 // --- Логика выбора (AccountPicker + MultiSelect) ---
-const showAccountPicker = ref(false);
 const showMultiSelect = ref(false); 
 const currentItemForPicker = ref(null);
 const multiSelectType = ref('');
 
-const openAccountPicker = (item) => { currentItemForPicker.value = item; showAccountPicker.value = true; };
-const onAccountPickerSave = (newSelectedIds) => { 
-  if (currentItemForPicker.value) { 
-    currentItemForPicker.value.selectedAccountIds = newSelectedIds; 
-  } 
-  showAccountPicker.value = false; 
-  currentItemForPicker.value = null; 
-  debouncedSave(); // Auto-save after selection
-};
 const extractEntityId = (value) => {
   if (value == null) return null;
   if (typeof value === 'object') return value._id || value.id || null;
@@ -169,15 +159,7 @@ const multiSelectInitialIds = computed(() => {
   if (multiSelectType.value === 'categories') return normalizeIdArray(currentItemForPicker.value.selectedCategoryIds);
   return [];
 });
-const pickerHintText = computed(() => {
-    const name = currentItemForPicker.value?.name || '...';
-    const coloredName = `<span style="color: var(--color-primary); font-weight: 600;">${name}</span>`;
-    if (isCompanyEditor) return `Привяжите ${coloredName} к вашим счетам.`;
-    return "";
-});
 
-const companiesList = computed(() => mainStore.companies || []);
-const individualsList = computed(() => mainStore.individuals || []);
 const availableProjects = computed(() => mainStore.projects || []);
 const availableCategories = computed(() => mainStore.categories || []);
 
@@ -233,30 +215,6 @@ const contractorStats = computed(() => ({
 }));
 
 // --- ЛОГИКА СОЗДАНИЯ ВЛАДЕЛЬЦА "НА ЛЕТУ" ---
-const showCreateOwnerPopup = ref(false);
-const ownerTypeToCreate = ref('company');
-const newOwnerNameInput = ref('');
-const pendingAccountItem = ref(null);
-const newOwnerInputRef = ref(null);
-const isSavingOwner = ref(false);
-
-const handleOwnerSelectChange = (item) => {
-  const val = item.ownerValue;
-  if (val === 'create-company') { item.ownerValue = null; openCreateOwnerModal('company', item); } 
-  else if (val === 'create-individual') { item.ownerValue = null; openCreateOwnerModal('individual', item); }
-};
-const openCreateOwnerModal = (type, item) => { ownerTypeToCreate.value = type; pendingAccountItem.value = item; newOwnerNameInput.value = ''; showCreateOwnerPopup.value = true; nextTick(() => { if (newOwnerInputRef.value) newOwnerInputRef.value.focus(); }); };
-const cancelCreateOwner = () => { showCreateOwnerPopup.value = false; newOwnerNameInput.value = ''; pendingAccountItem.value = null; };
-const saveNewOwner = async () => {
-  const name = newOwnerNameInput.value.trim(); if (!name) return; isSavingOwner.value = true;
-  try {
-    let newItem = null; const type = ownerTypeToCreate.value;
-    if (type === 'company') { newItem = await mainStore.addCompany(name); } else { newItem = await mainStore.addIndividual(name); }
-    if (newItem && pendingAccountItem.value) { pendingAccountItem.value.ownerValue = `${type}-${newItem._id}`; }
-    cancelCreateOwner();
-  } catch (e) { console.error(e); alert('Ошибка создания: ' + e.message); } 
-  finally { isSavingOwner.value = false; }
-};
 
 // --- TAX REGIME HANDLER FOR COMPANIES ---
 const handleTaxRegimeChange = (item) => {
@@ -331,12 +289,12 @@ const handleCreateNew = async () => {
 
     if (newItem) {
       const mappedItem = { ...newItem };
-      if (isAccountEditor) { mappedItem.initialBalance = 0; mappedItem.initialBalanceFormatted = '0'; mappedItem.ownerValue = null; }
+      if (isAccountEditor) { mappedItem.initialBalance = 0; mappedItem.initialBalanceFormatted = '0'; }
       if (isContractorEditor || isIndividualEditor) { mappedItem.defaultProjectId = null; mappedItem.defaultCategoryId = null; mappedItem.selectedProjectIds = []; mappedItem.selectedCategoryIds = []; }
       if (isContractorEditor) { mappedItem.identificationNumber = ''; mappedItem.contractNumber = ''; mappedItem.contractDate = ''; } 
       
       if (isCompanyEditor) { 
-          mappedItem.selectedAccountIds = [];
+
           mappedItem.identificationNumber = mappedItem.identificationNumber || '';
           mappedItem.taxRegime = normalizeTaxRegime(mappedItem.taxRegime);
           if (mappedItem.taxPercent == null) {
@@ -365,6 +323,7 @@ const toInputDate = (val) => {
 };
 
 onMounted(() => {
+  if (isAccountEditor) return;
   const allAccounts = mainStore.accounts;
   let rawItems = JSON.parse(JSON.stringify(props.items));
   rawItems = rawItems.filter(item => {
@@ -385,16 +344,12 @@ onMounted(() => {
   const processedItems = rawItems.map(item => {
     if (isAccountEditor) {
       const balance = item.initialBalance || 0;
-      let ownerVal = null;
-      const cId = (item.companyId && typeof item.companyId === 'object') ? item.companyId._id : item.companyId;
-      const iId = (item.individualId && typeof item.individualId === 'object') ? item.individualId._id : item.individualId;
-      if (cId) ownerVal = `company-${cId}`; else if (iId) ownerVal = `individual-${iId}`;
       
       // 🟢 Убедимся, что isExcluded и isCashRegister инициализированы
       const isExcluded = !!item.isExcluded;
       const isCashRegister = !!item.isCashRegister;
       
-      return { ...item, initialBalance: balance, initialBalanceFormatted: formatNumber(balance), ownerValue: ownerVal, isExcluded, isCashRegister, isDefaultForExpenses: !!item.isDefaultForExpenses }
+      return { ...item, initialBalance: balance, initialBalanceFormatted: formatNumber(balance), isExcluded, isCashRegister, isDefaultForExpenses: !!item.isDefaultForExpenses }
     }
     if (isContractorEditor || isIndividualEditor) {
       let pIds = normalizeIdArray(item.defaultProjectIds);
@@ -416,13 +371,13 @@ onMounted(() => {
       return { ...item, selectedProjectIds: pIds, selectedCategoryIds: cIds, identificationNumber, contractNumber, contractDate };
     }
     if (isCompanyEditor) {
-      const selectedAccountIds = allAccounts.filter(a => (a.companyId?._id || a.companyId) === item._id).map(a => a._id);
+
       const identificationNumber = item.identificationNumber || '';
       const taxRegime = normalizeTaxRegime(item.taxRegime);
       const taxPercent = item.taxPercent != null ? item.taxPercent : getDefaultTaxPercentByName(item.name, taxRegime);
       return { 
           ...item, 
-          selectedAccountIds: selectedAccountIds,
+
           identificationNumber,
           taxRegime,
           taxPercent
@@ -431,14 +386,7 @@ onMounted(() => {
     return item;
   });
 
-  if (isIndividualEditor) {
-      const ownerIds = new Set();
-      mainStore.accounts.forEach(acc => {
-          if (acc.individualId) { const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId; if (iId) ownerIds.add(iId); }
-      });
-      ownerItems.value = processedItems.filter(item => ownerIds.has(item._id));
-      otherItems.value = processedItems.filter(item => !ownerIds.has(item._id));
-  } 
+  if (isIndividualEditor) { otherItems.value = processedItems; } 
   // 🟢 РАЗДЕЛЕНИЕ СЧЕТОВ НА ТРИ ГРУППЫ: Банковские счета, Кассы, Исключенные
   else if (isAccountEditor) {
       localItems.value = processedItems.filter(item => !item.isExcluded && !item.isCashRegister);
@@ -452,6 +400,7 @@ onMounted(() => {
 
 // Watch for changes in items prop to update local lists
 watch(() => props.items, (newItems) => {
+  if (isAccountEditor) return;
   // 🔥 FIX: Don't update during save to prevent race condition
   if (isSaving.value || savingProfile) {
     return;
@@ -476,13 +425,9 @@ watch(() => props.items, (newItems) => {
   const processedItems = rawItems.map(item => {
     if (isAccountEditor) {
       const balance = item.initialBalance || 0;
-      let ownerVal = null;
-      const cId = (item.companyId && typeof item.companyId === 'object') ? item.companyId._id : item.companyId;
-      const iId = (item.individualId && typeof item.individualId === 'object') ? item.individualId._id : item.individualId;
-      if (cId) ownerVal = `company-${cId}`; else if (iId) ownerVal = `individual-${iId}`;
       const isExcluded = !!item.isExcluded;
       const isCashRegister = !!item.isCashRegister;
-      return { ...item, initialBalance: balance, initialBalanceFormatted: formatNumber(balance), ownerValue: ownerVal, isExcluded, isCashRegister }
+      return { ...item, initialBalance: balance, initialBalanceFormatted: formatNumber(balance), isExcluded, isCashRegister }
     }
     if (isContractorEditor || isIndividualEditor) {
       let pIds = normalizeIdArray(item.defaultProjectIds);
@@ -503,13 +448,13 @@ watch(() => props.items, (newItems) => {
       return { ...item, selectedProjectIds: pIds, selectedCategoryIds: cIds, identificationNumber, contractNumber, contractDate };
     }
     if (isCompanyEditor) {
-      const selectedAccountIds = allAccounts.filter(a => (a.companyId?._id || a.companyId) === item._id).map(a => a._id);
+
       const identificationNumber = item.identificationNumber || '';
       const taxRegime = normalizeTaxRegime(item.taxRegime);
       const taxPercent = item.taxPercent != null ? item.taxPercent : getDefaultTaxPercentByName(item.name, taxRegime);
       return { 
           ...item, 
-          selectedAccountIds: selectedAccountIds,
+
           identificationNumber,
           taxRegime,
           taxPercent
@@ -518,14 +463,7 @@ watch(() => props.items, (newItems) => {
     return item;
   });
 
-  if (isIndividualEditor) {
-      const ownerIds = new Set();
-      mainStore.accounts.forEach(acc => {
-          if (acc.individualId) { const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId; if (iId) ownerIds.add(iId); }
-      });
-      ownerItems.value = processedItems.filter(item => ownerIds.has(item._id));
-      otherItems.value = processedItems.filter(item => !ownerIds.has(item._id));
-  } 
+  if (isIndividualEditor) { otherItems.value = processedItems; } 
   else if (isAccountEditor) {
       localItems.value = processedItems.filter(item => !item.isExcluded && !item.isCashRegister);
       cashRegisterItems.value = processedItems.filter(item => !item.isExcluded && item.isCashRegister);
@@ -561,6 +499,7 @@ const debouncedSave = () => {
 
 // Serialize saves to avoid race conditions and lost state
 const runSave = async () => {
+  if (isAccountEditor) return walletEditor.value?.triggerSave();
   isSaving.value = true;
 
   let finalItems = [];
@@ -575,7 +514,7 @@ const runSave = async () => {
       finalItems = [...localItems.value, ...cashRegisterItems.value, ...excludedItems.value];
   }
   else if (isIndividualEditor) {
-      finalItems = [...ownerItems.value, ...otherItems.value];
+      finalItems = otherItems.value;
   } 
   else {
       finalItems = localItems.value;
@@ -589,14 +528,7 @@ const runSave = async () => {
         data.isExcluded = !!item.isExcluded;
         data.isCashRegister = !!item.isCashRegister;
         data.isDefaultForExpenses = !data.isExcluded && !data.isCashRegister && !!item.isDefaultForExpenses;
-        
-        if (item.ownerValue) { 
-            const [type, id] = item.ownerValue.split('-'); 
-            if (type === 'company') { data.companyId = id; data.individualId = null; } 
-            else if (type === 'individual') { data.companyId = null; data.individualId = id; } 
-        } else { 
-            data.companyId = null; data.individualId = null; 
-        }
+
     }
     if (isContractorEditor || isIndividualEditor) { 
         data.defaultProjectIds = normalizeIdArray(item.selectedProjectIds);
@@ -640,21 +572,6 @@ const runSave = async () => {
   
   emit('save', itemsToSave);
   
-  if (isCompanyEditor) {
-    const accountsToUpdate = new Map();
-    const allStoreAccounts = JSON.parse(JSON.stringify(mainStore.accounts));
-    for (const ownerItem of localItems.value) {
-      const ownerId = ownerItem._id; const newAccountIds = new Set(ownerItem.selectedAccountIds);
-      for (const acc of allStoreAccounts) {
-        const accId = acc._id; const isSelected = newAccountIds.has(accId); const currentCompanyOwner = acc.companyId?._id || acc.companyId;
-        if (isSelected) { if (currentCompanyOwner !== ownerId) { acc.companyId = ownerId; acc.individualId = null; accountsToUpdate.set(accId, acc); } } 
-        else { if (currentCompanyOwner === ownerId) { acc.companyId = null; accountsToUpdate.set(accId, acc); } }
-      }
-    }
-    const updates = Array.from(accountsToUpdate.values());
-    if (updates.length > 0) await mainStore.batchUpdateEntities('accounts', updates);
-  }
-
   // 🔥 FIX: Wait for backend to process and props to update before allowing new changes
   setTimeout(() => {
     isSaving.value = false;
@@ -692,7 +609,7 @@ const confirmDelete = async (deleteOperations) => {
     console.log('✅ mainStore.deleteEntity success');
     
     if (isIndividualEditor) { 
-        ownerItems.value = ownerItems.value.filter(i => i._id !== itemToDelete.value._id); 
+
         otherItems.value = otherItems.value.filter(i => i._id !== itemToDelete.value._id); 
     } 
     else if (isAccountEditor) {
@@ -721,11 +638,7 @@ const confirmDelete = async (deleteOperations) => {
 const cancelDelete = () => { if (isDeleting.value) return; showDeletePopup.value = false; itemToDelete.value = null; };
 
 // Persist state when closing the editor (especially for accounts drag/drop)
-onBeforeUnmount(() => {
-  if (isAccountEditor) {
-    void handleSave();
-  }
-});
+
 
 // --- WIDGET TOGGLE LOGIC ---
 const isWidgetOnDashboard = computed(() => {
@@ -780,9 +693,9 @@ defineExpose({
       </div>
       
       <template v-if="!isIndividualEditor && !isAccountEditor && !isContractorEditor && localItems.length > 0">
-        <div v-if="isCompanyEditor" class="editor-header owner-header">
+        <div v-if="isCompanyEditor" class="editor-header organization-header">
           <span class="header-name">Название Компании</span>
-          <span class="header-accounts">Привязанные счета</span>
+
           <span class="header-bin">ИИН/БИН</span>
           <span class="header-tax-regime">Режим</span>
           <span class="header-tax-percent">%</span>
@@ -803,18 +716,7 @@ defineExpose({
         <!-- 🟢 Добавлен group="accounts" для счетов -->
         <template v-if="isIndividualEditor">
             <!-- Блок физлиц пропущен для краткости, он не меняется -->
-            <div v-if="ownerItems.length > 0" class="group-section">
-                <div class="group-title">Владельцы счетов (Привязка через счета)</div>
-                <draggable v-model="ownerItems" item-key="_id" handle=".drag-handle" ghost-class="ghost">
-                    <template #item="{ element: item }">
-                        <div class="edit-item">
-                            <span class="drag-handle">⠿</span>
-                            <input type="text" v-model="item.name" class="edit-input edit-name" />
-                            <button class="delete-btn" @click="openDeleteDialog(item)"><svg viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                        </div>
-                    </template>
-                </draggable>
-            </div>
+            
             <div class="group-section">
                 <div class="group-title">Физлица (Контрагенты)</div>
                 <draggable v-model="otherItems" item-key="_id" handle=".drag-handle" ghost-class="ghost">
@@ -880,116 +782,7 @@ defineExpose({
 
         <template v-else>
             <!-- ДЛЯ СЧЕТОВ: 3 СЕКЦИИ С ЗАГОЛОВКАМИ -->
-            <template v-if="isAccountEditor">
-                <!-- СЕКЦИЯ 1: БАНКОВСКИЕ СЧЕТА -->
-                <div class="group-section">
-                    <div class="editor-header account-header-simple">
-                        <span class="header-name">Название счета</span><span class="header-owner">Владелец</span><span class="header-balance">Нач. баланс</span><span class="header-default">По умолчанию</span><span class="header-trash"></span>
-                    </div>
-                    <draggable 
-                        v-model="localItems" 
-                        item-key="_id" 
-                        handle=".drag-handle" 
-                        ghost-class="ghost" 
-                        group="accounts"
-                        class="draggable-zone"
-                        @end="handleSave"
-                        @change="handleSave"
-                    >
-                      <template #item="{ element: item }">
-                        <div class="edit-item account-default-row">
-                          <span class="drag-handle">⠿</span>
-                          <input type="text" v-model="item.name" class="edit-input edit-name" @blur="debouncedSave" />
-                          <select v-model="item.ownerValue" @change="handleOwnerSelectChange(item); debouncedSave()" class="edit-input edit-owner ui-select">
-                              <option :value="null">Нет владельца</option>
-                              <option value="create-company" class="create-option">+ Создать Компанию</option>
-                              <option value="create-individual" class="create-option">+ Создать Физлицо</option>
-                              <optgroup label="Компании"><option v-for="c in companiesList" :key="c._id" :value="`company-${c._id}`">{{ c.name }}</option></optgroup>
-                              <optgroup label="Физлица"><option v-for="i in individualsList" :key="i._id" :value="`individual-${i._id}`">{{ i.name }}</option></optgroup>
-                          </select>
-                          <input type="text" inputmode="decimal" v-model="item.initialBalanceFormatted" @input="onAmountInput(item)" @focus="$event.target.select()" @blur="debouncedSave" class="edit-input edit-balance" placeholder="0" />
-                          <label class="edit-default" title="Использовать для расходов: сначала компания, затем порядок счетов">
-                            <input type="checkbox" v-model="item.isDefaultForExpenses" :disabled="!permissions.isAdmin.value" :aria-label="`Счёт по умолчанию: ${item.name}`" @change="debouncedSave" />
-                          </label>
-                          <button class="delete-btn" @click="openDeleteDialog(item)" title="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                        </div>
-                      </template>
-                    </draggable>
-                </div>
-
-                <!-- СЕКЦИЯ 2: КАССЫ -->
-                <div class="group-section cash-register-section">
-                    <h3 style="margin: 0 0 16px 0; font-size: 1.25rem; font-weight: 600; color: var(--color-heading);">Редактирование касс</h3>
-                    <div class="editor-header account-header-simple">
-                        <span class="header-name">Название кассы</span><span class="header-owner">Владелец</span><span class="header-balance">Нач. баланс</span><span class="header-default" aria-hidden="true"></span><span class="header-trash"></span>
-                    </div>
-                    <draggable 
-                        v-model="cashRegisterItems" 
-                        item-key="_id" 
-                        handle=".drag-handle" 
-                        ghost-class="ghost" 
-                        group="accounts"
-                        class="draggable-zone"
-                        @end="handleSave"
-                        @change="handleSave"
-                    >
-                      <template #item="{ element: item }">
-                        <div class="edit-item">
-                          <span class="drag-handle">⠿</span>
-                          <input type="text" v-model="item.name" class="edit-input edit-name" @blur="debouncedSave" />
-                          <select v-model="item.ownerValue" @change="handleOwnerSelectChange(item); debouncedSave()" class="edit-input edit-owner ui-select">
-                              <option :value="null">Нет владельца</option>
-                              <option value="create-company" class="create-option">+ Создать Компанию</option>
-                              <option value="create-individual" class="create-option">+ Создать Физлицо</option>
-                              <optgroup label="Компании"><option v-for="c in companiesList" :key="c._id" :value="`company-${c._id}`">{{ c.name }}</option></optgroup>
-                              <optgroup label="Физлица"><option v-for="i in individualsList" :key="i._id" :value="`individual-${i._id}`">{{ i.name }}</option></optgroup>
-                          </select>
-                          <input type="text" inputmode="decimal" v-model="item.initialBalanceFormatted" @input="onAmountInput(item)" @focus="$event.target.select()" @blur="debouncedSave" class="edit-input edit-balance" placeholder="0" />
-                          <span class="edit-default" aria-hidden="true"></span>
-                          <button class="delete-btn" @click="openDeleteDialog(item)" title="Удалить"><svg viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                        </div>
-                      </template>
-                    </draggable>
-                </div>
-
-                <!-- СЕКЦИЯ 3: ИСКЛЮЧЕННЫЕ -->
-                <div class="excluded-accounts-section">
-                    <div class="excluded-divider">
-                        <span class="divider-text">Не учитываются в общем балансе</span>
-                        <div class="divider-line"></div>
-                    </div>
-                    
-                    <draggable 
-                        v-model="excludedItems" 
-                        item-key="_id" 
-                        handle=".drag-handle" 
-                        ghost-class="ghost"
-                        group="accounts"
-                        class="excluded-drop-zone"
-                        @end="handleSave"
-                        @change="handleSave"
-                    >
-                        <template #item="{ element: item }">
-                            <div class="edit-item excluded-item">
-                                <span class="drag-handle">⠿</span>
-                                <input type="text" v-model="item.name" class="edit-input edit-name faded" />
-                                <select v-model="item.ownerValue" class="edit-input edit-owner faded ui-select" disabled>
-                                    <option :value="item.ownerValue">{{ item.ownerValue ? 'Владелец скрыт' : 'Нет владельца' }}</option>
-                                </select>
-                                <input type="text" v-model="item.initialBalanceFormatted" class="edit-input edit-balance faded" disabled />
-                                <span class="edit-default" aria-hidden="true"></span>
-                                <button class="delete-btn" @click="openDeleteDialog(item)"><svg viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                            </div>
-                        </template>
-                        
-                        <template #footer>
-                             <div v-if="excludedItems.length === 0" class="empty-drop-zone">
-                                 Перетащите сюда счета, чтобы исключить их из "Всего"
-                             </div>
-                        </template>
-                    </draggable>
-                </div>
-            </template>
+            <WalletListEditor v-if="isAccountEditor" ref="walletEditor" />
 
             <!-- ДЛЯ ДРУГИХ ТИПОВ: ОДНА СЕКЦИЯ -->
             <template v-else>
@@ -1014,7 +807,7 @@ defineExpose({
                       </template>
                       
                       <template v-if="isCompanyEditor">
-                        <button type="button" class="edit-input edit-account-picker" @click="openAccountPicker(item)">Выбрано ({{ item.selectedAccountIds.length }})</button>
+
                         <button type="button" class="edit-input edit-company-bin" @click="openProfile(item)" :title="profileSyncTitle(item)">{{ item.identificationNumber || 'Реквизиты · 1С' }}</button>
                         <select v-model="item.taxRegime" @change="handleTaxRegimeChange(item)" class="edit-input edit-tax-regime ui-select">
                           <option value="simplified">Упрощенка</option>
@@ -1033,7 +826,7 @@ defineExpose({
       </div>
       
       <!-- Sticky Footer with Actions -->
-      <div v-if="props.showFooter" class="editor-footer">
+      <div v-if="props.showFooter && !isAccountEditor" class="editor-footer">
         <!-- Left: Create button -->
         <div class="footer-left">
           <button v-if="!isCreating" class="btn-add-new" @click="startCreation">
@@ -1073,8 +866,7 @@ defineExpose({
     <!-- Диалоги удаления и создания (без изменений) -->
     <CompanyDetailsModal v-if="registryItem" :company-id="String(registryItem._id)" :kind="isCompanyEditor ? 'companies' : 'contractors'" :workspace-id="String(mainStore.user?.currentWorkspaceId || '')" :sync-on-open="syncProfileOnOpen" @saved="profileSaved" @close="registryItem = null" />
     <div v-if="showDeletePopup" class="inner-overlay" @click.self="cancelDelete"><div class="delete-confirm-box"><div v-if="isDeleting" class="deleting-state"><h4>Удаление...</h4><p class="sub-note">Пожалуйста, подождите, обновляем данные.</p><div class="progress-container"><div class="progress-bar"></div></div></div><div v-else><h4>Удаление сущности</h4><p>Вы собираетесь удалить <strong>«{{ itemToDelete?.name }}»</strong>.<br>Что делать со связанными операциями?</p><div class="delete-actions"><button class="btn-choice btn-keep" @click="confirmDelete(false)"><span class="main-text">Только сущность</span><span class="sub-text">Операции останутся (связь исчезнет)</span></button><button class="btn-choice btn-nuke" @click="confirmDelete(true)"><span class="main-text">Сущность + Операции</span><span class="sub-text">Удалится всё безвозвратно</span></button></div><button class="btn-cancel" @click="cancelDelete">Отмена</button></div></div></div>
-    <div v-if="showCreateOwnerPopup" class="inner-overlay" @click.self="cancelCreateOwner"><div class="create-owner-box"><h4>Новый владелец</h4><p class="sub-text">Создание: <b>{{ ownerTypeToCreate === 'company' ? 'Компания' : 'Физлицо' }}</b></p><input type="text" v-model="newOwnerNameInput" class="create-owner-input" placeholder="Введите название" ref="newOwnerInputRef" @keyup.enter="saveNewOwner" @keyup.esc="cancelCreateOwner"/><div class="owner-actions"><button class="btn-cancel" @click="cancelCreateOwner">Отмена</button><button class="btn-save-owner" @click="saveNewOwner" :disabled="isSavingOwner">{{ isSavingOwner ? '...' : 'Создать' }}</button></div></div></div>
-    <AccountPickerModal v-if="showAccountPicker" :all-accounts="mainStore.accounts" :initial-selected-ids="currentItemForPicker ? currentItemForPicker.selectedAccountIds : []" :hint-text="pickerHintText" @close="showAccountPicker = false" @save="onAccountPickerSave"/>
+
     <MultiSelectModal v-if="showMultiSelect" :title="multiSelectTitle" :items="multiSelectItems" :initial-selected-ids="multiSelectInitialIds" @close="showMultiSelect = false" @save="onMultiSelectSave"/>
   </div>
 </template>
@@ -1199,12 +991,11 @@ h3 { color: var(--color-heading); margin-top: 0; margin-bottom: 1.5rem; text-ali
 .header-name { flex-grow: 1; }
 .account-header-simple .header-name { width: 100%; }
 .account-header-simple .header-balance { flex-shrink: 0; width: 130px; text-align: right; padding-right: 14px; }
-.account-header-simple .header-owner { flex-shrink: 0; width: 200px; }
 
-.owner-header .header-accounts { flex-shrink: 0; width: 220px; }
-.owner-header .header-bin { flex-shrink: 0; width: 150px; }
-.owner-header .header-tax-regime { flex-shrink: 0; width: 130px; }
-.owner-header .header-tax-percent { flex-shrink: 0; width: 70px; }
+.organization-header .header-accounts { flex-shrink: 0; width: 220px; }
+.organization-header .header-bin { flex-shrink: 0; width: 150px; }
+.organization-header .header-tax-regime { flex-shrink: 0; width: 130px; }
+.organization-header .header-tax-percent { flex-shrink: 0; width: 70px; }
 
 .contractor-header .header-project { flex-shrink: 0; width: 200px; } 
 .contractor-header .header-category { flex-shrink: 0; width: 200px; }
@@ -1233,12 +1024,10 @@ h3 { color: var(--color-heading); margin-top: 0; margin-bottom: 1.5rem; text-ali
 .edit-name { flex-grow: 1; min-width: 100px; }
 .edit-picker-btn { flex-shrink: 0; width: 200px; text-align: left; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 20px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .edit-picker-btn:hover { border-color: #222; }
-.edit-owner { flex-shrink: 0; width: 200px; -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1.41 0.589844L6 5.16984L10.59 0.589844L12 2.00019L6 8.00019L0 2.00019L1.41 0.589844Z' fill='%23333'%3E%3C/path%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 25px; }
 .create-option { font-weight: 600; color: var(--color-primary); background-color: var(--color-background-soft); }
 .edit-balance { flex-shrink: 0; width: 130px; text-align: right; }
 .edit-account-picker { flex-shrink: 0; width: 220px; text-align: left; color: var(--color-text); cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1.41 0.589844L6 5.16984L10.59 0.589844L12 2.00019L6 8.00019L0 2.00019L1.41 0.589844Z' fill='%23666'%3E%3C/path%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; padding-right: 25px; font-size: 13px; display: flex; align-items: center; margin: 0; padding: 0 10px; height: 28px; background-color: var(--color-background); border: 1px solid var(--color-border); border-radius: 6px; font-family: inherit; }
 .edit-account-picker:hover { border-color: var(--color-primary); }
-
 
 .edit-bin { flex-shrink: 0; width: 150px; }
 .edit-contract-num { flex-shrink: 0; width: 150px; }
@@ -1367,15 +1156,7 @@ h3 { color: var(--color-heading); margin-top: 0; margin-bottom: 1.5rem; text-ali
 .progress-container { width: 100%; height: 6px; background-color: #eee; border-radius: 3px; overflow: hidden; position: relative; }
 .progress-bar { width: 100%; height: 100%; background-color: #222; position: absolute; left: -100%; animation: indeterminate 1.5s infinite ease-in-out; }
 @keyframes indeterminate { 0% { left: -100%; width: 50%; } 50% { left: 25%; width: 50%; } 100% { left: 100%; width: 50%; } }
-.create-owner-box { background: var(--color-background); padding: 24px; border-radius: 12px; width: 90%; max-width: 350px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); text-align: center; border: 1px solid var(--color-border); }
-.create-owner-box h4 { margin: 0 0 10px; color: var(--color-heading); font-size: 18px; }
 .sub-text { font-size: 14px; color: var(--color-text-soft); margin-bottom: 15px; }
-.create-owner-input { width: 100%; height: 40px; border: 1px solid var(--color-border); border-radius: 6px; padding: 0 10px; font-size: 15px; margin-bottom: 20px; box-sizing: border-box; background-color: var(--color-background); color: var(--color-text); }
-.create-owner-input:focus { outline: none; border-color: var(--color-primary); }
-.owner-actions { display: flex; justify-content: space-between; align-items: center; }
-.btn-save-owner { padding: 10px 20px; background-color: #34C759; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px; }
-.btn-save-owner:hover { background-color: #2da84e; }
-.btn-save-owner:disabled { opacity: 0.7; cursor: wait; }
 .group-section { margin-bottom: 25px; }
 .group-section.cash-register-section {
   margin-top: 30px;

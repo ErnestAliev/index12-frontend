@@ -13,9 +13,6 @@ import { formatNumber as formatBalance } from '@/utils/formatters.js';
 import { formatAmountInputEvent } from '@/utils/amountInput.js';
 import ConfirmationPopup from './ConfirmationPopup.vue';
 import BaseSelect from './BaseSelect.vue';
-import AccountOwnerRepairModal from './AccountOwnerRepairModal.vue';
-import { useAccountOwnerRepair } from '@/composables/useAccountOwnerRepair';
-import { buildAccountOwnerOptions, getAccountOwnerKey } from '@/utils/accountOwnership.js';
 import InfoModal from './InfoModal.vue';
 import { accountSuggestions } from '@/data/accountSuggestions.js'; 
 import { isSystemWithdrawal } from '@/utils/transferLabels.js';
@@ -65,8 +62,6 @@ const projectOptions = computed(() => [
   { value: ALL_PROJECTS, label: 'Все проекты' },
   ...mainStore.projects.map(p => ({ value: p._id, label: p.name }))
 ]);
-const selectedFromOwner = ref(null); 
-const selectedToOwner = ref(null); 
 const isInlineSaving = ref(false);
 
 const transferMode = ref('internal');
@@ -89,7 +84,7 @@ const showError = (msg) => {
 
 // 🟢 CASH REGISTER LOGIC
 // Removed: showCashChoiceModal and showSpecialCashInfo - no longer needed
-const accountCreationPlaceholder = ref('Название счета'); 
+const accountCreationPlaceholder = ref('Название кошелька'); 
 const isCreatingSpecialAccount = ref(false);  // Для особых касс (исключенных)
 const isCreatingCashRegister = ref(false);     // Для ВСЕХ касс (обычных и особых)
 const creatingAccountFor = ref(null); // 'from' | 'to'
@@ -97,12 +92,6 @@ const creatingAccountFor = ref(null); // 'from' | 'to'
 // Состояния создания
 const isCreatingFromAccount = ref(false); const newFromAccountName = ref(''); const newFromAccountInput = ref(null);
 const isCreatingToAccount = ref(false); const newToAccountName = ref(''); const newToAccountInput = ref(null);
-
-const showCreateOwnerModal = ref(false);
-const ownerTypeToCreate = ref('company'); 
-const newOwnerName = ref('');
-const newOwnerInputRef = ref(null);
-const creatingOwnerFor = ref('from'); 
 
 // АВТОПОДСТАНОВКА
 const isProgrammaticFrom = ref(false);
@@ -166,37 +155,22 @@ const validationResult = computed(() => {
 
     const targetDate = createSmartDate(editableDate.value);
     
-    // Вызываем проверку из Store для счета ОТПРАВИТЕЛЯ
+    // Вызываем проверку из Store для кошелька ОТПРАВИТЕЛЯ
     if (mainStore.validateTransaction) {
         return mainStore.validateTransaction(fromAccountId.value, rawAmount, targetDate);
     }
     return { isValid: true };
 });
 
-const getOwnerName = (acc) => {
-    if (acc.companyId) { 
-        const cId = (typeof acc.companyId === 'object') ? acc.companyId._id : acc.companyId; 
-        const c = mainStore.companies.find(comp => comp._id === cId); 
-        return c ? c.name : 'Компания'; 
-    }
-    if (acc.individualId) { 
-        const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId; 
-        const i = mainStore.individuals.find(ind => ind._id === iId); 
-        return i ? i.name : 'Физлицо'; 
-    }
-    return null;
-};
-
 // --- OPTIONS ---
 
-// Список счетов отправителя (Динамический баланс)
+// Список кошельков отправителя (Динамический баланс)
 const fromAccountOptions = computed(() => {
   const targetDate = createSmartDate(editableDate.value);
   const isFuture = isFutureDate.value;
 
   const options = mainStore.currentAccountBalances.map(acc => {
-    const owner = getOwnerName(acc);
-    
+
     let displayBalance = acc.balance || 0;
     if (isFuture && mainStore.getBalanceAtDate) {
         displayBalance = mainStore.getBalanceAtDate(acc._id, targetDate);
@@ -205,8 +179,7 @@ const fromAccountOptions = computed(() => {
     const option = {
         value: acc._id,
         label: acc.name,
-        subLabel: owner,
-        tooltip: owner ? `Владелец: ${owner}` : 'Нет привязки',
+
         isSpecial: false
     };
     if (permissions.shouldShowBalance.value) {
@@ -221,12 +194,11 @@ const fromAccountOptions = computed(() => {
 const toAccountOptions = computed(() => {
   
   const options = mainStore.currentAccountBalances.map(acc => {
-    const owner = getOwnerName(acc);
+
     const option = {
         value: acc._id,
         label: acc.name,
-        subLabel: owner,
-        tooltip: owner ? `Владелец: ${owner}` : 'Нет привязки',
+
         isSpecial: false
     };
     if (permissions.shouldShowBalance.value) {
@@ -237,19 +209,6 @@ const toAccountOptions = computed(() => {
   if (!mainStore.chatFinance) options.push({ isActionRow: true });
   return options;
 });
-
-const ownerOptions = computed(() => buildAccountOwnerOptions(
-  mainStore, permissions.shouldShowBalance.value ? formatBalance : null,
-));
-
-const resolveOwnerKey = (accountId, selectedOwnerKey) => {
-  if (selectedOwnerKey) return selectedOwnerKey;
-  const account = mainStore.accounts.find(a => a._id === accountId);
-  return getAccountOwnerKey(account, mainStore.companies, mainStore.individuals);
-};
-
-const resolvedFromOwnerKey = computed(() => resolveOwnerKey(fromAccountId.value, selectedFromOwner.value));
-const resolvedToOwnerKey = computed(() => resolveOwnerKey(toAccountId.value, selectedToOwner.value));
 
 // Autocomplete Logic
 const showFromAccountSuggestions = ref(false);
@@ -274,7 +233,6 @@ const handleToAccountBlur = () => { setTimeout(() => { showToAccountSuggestions.
 const handleToAccountFocus = () => { if (newToAccountName.value.length >= 2) showToAccountSuggestions.value = true; };
 watch(newToAccountName, (val) => { if (isProgrammaticTo.value) return; showToAccountSuggestions.value = val.length >= 2; });
 
-
 // --- CASH REGISTER LOGIC (Новое) ---
 const openCashChoice = (target) => {
     creatingAccountFor.value = target; // 'from' or 'to'
@@ -282,7 +240,7 @@ const openCashChoice = (target) => {
 };
 
 const startCashCreation = () => {
-    accountCreationPlaceholder.value = 'Название кассы';
+    accountCreationPlaceholder.value = 'Название кошелька';
     isCreatingSpecialAccount.value = false;  // Больше не создаем особые кассы
     isCreatingCashRegister.value = true;  // Всегда обычная касса
     
@@ -302,7 +260,7 @@ const startCashCreation = () => {
 const showFromAccountInput = () => {
     creatingAccountFor.value = 'from';
     isCreatingSpecialAccount.value = false;
-    accountCreationPlaceholder.value = 'Название счета';
+    accountCreationPlaceholder.value = 'Название кошелька';
     isCreatingFromAccount.value = true; 
     newFromAccountName.value = '';
     nextTick(() => newFromAccountInput.value?.focus()); 
@@ -311,7 +269,7 @@ const showFromAccountInput = () => {
 const showToAccountInput = () => {
     creatingAccountFor.value = 'to';
     isCreatingSpecialAccount.value = false;
-    accountCreationPlaceholder.value = 'Название счета';
+    accountCreationPlaceholder.value = 'Название кошелька';
     isCreatingToAccount.value = true; 
     newToAccountName.value = '';
     nextTick(() => newToAccountInput.value?.focus()); 
@@ -323,7 +281,7 @@ const handleFromAccountChange = (val) => {
         showFromAccountInput();
     } else { 
         fromAccountId.value = val;
-        onFromAccountSelected(val); 
+         
     } 
 };
 const handleToAccountChange = (val) => { 
@@ -331,36 +289,9 @@ const handleToAccountChange = (val) => {
         showToAccountInput();
     } else { 
         toAccountId.value = val;
-        onToAccountSelected(val); 
+         
     } 
 };
-
-const handleFromOwnerChange = (val) => { if (val === '--CREATE_NEW--') { selectedFromOwner.value = null; openCreateOwnerModal('from', 'company'); } };
-const handleToOwnerChange = (val) => { if (val === '--CREATE_NEW--') { selectedToOwner.value = null; openCreateOwnerModal('to', 'company'); } };
-
-const onFromAccountSelected = (accountId) => {
-  const account = mainStore.accounts.find(acc => acc._id === accountId);
-  selectedFromOwner.value = getAccountOwnerKey(account, mainStore.companies, mainStore.individuals);
-};
-
-const onToAccountSelected = (accountId) => {
-  const account = mainStore.accounts.find(acc => acc._id === accountId);
-  selectedToOwner.value = getAccountOwnerKey(account, mainStore.companies, mainStore.individuals);
-};
-
-const ownershipReady = ref(false);
-const isFromOwnerSelectVisible = true;
-const isToOwnerSelectVisible = computed(() => !isWithdrawal.value);
-const { showOwnerRepair, ownerRepairItems, ensureAccountOwnership, hydrateAccountOwners, onOwnerRepairSaved } = useAccountOwnerRepair({
-    onError: showError,
-  routes: [
-    { key: 'from', label: 'Отправитель', accountId: fromAccountId, ownerKey: selectedFromOwner, creating: isCreatingFromAccount },
-    { key: 'to', label: 'Получатель', accountId: toAccountId, ownerKey: selectedToOwner, creating: isCreatingToAccount, active: () => !isWithdrawal.value, repairMissing: () => !isSystemWithdrawal(props.transferToEdit) },
-  ],
-  ready: ownershipReady,
-  enabled: canEdit,
-  existing: computed(() => !!props.transferToEdit),
-});
 
 onMounted(async () => {
   let transferCategory = mainStore.categories.find(c => c.name.toLowerCase() === 'перевод');
@@ -374,10 +305,6 @@ onMounted(async () => {
     amount.value = formatNumber(Math.abs(transfer.amount));
     fromAccountId.value = transfer.fromAccountId?._id || transfer.fromAccountId || transfer.accountId?._id || transfer.accountId;
     toAccountId.value = transfer.toAccountId?._id || transfer.toAccountId;
-    if (transfer.fromCompanyId || transfer.companyId) { const cId = transfer.fromCompanyId?._id || transfer.fromCompanyId || transfer.companyId?._id || transfer.companyId; selectedFromOwner.value = `company-${cId}`; } 
-    else if (transfer.fromIndividualId || transfer.individualId) { const iId = transfer.fromIndividualId?._id || transfer.fromIndividualId || transfer.individualId?._id || transfer.individualId; selectedFromOwner.value = `individual-${iId}`; }
-    if (transfer.toCompanyId) { const cId = transfer.toCompanyId?._id || transfer.toCompanyId; selectedToOwner.value = `company-${cId}`; } 
-    else if (transfer.toIndividualId) { const iId = transfer.toIndividualId?._id || transfer.toIndividualId; selectedToOwner.value = `individual-${iId}`; }
 
     transferMode.value = isSystemWithdrawal(transfer) ? 'withdrawal' : 'internal';
     description.value = transfer.description || '';
@@ -391,8 +318,6 @@ onMounted(async () => {
     categoryId.value = defaultCategoryId;
     setTimeout(() => { if (amountInput.value) amountInput.value.focus(); }, 100);
   }
-  hydrateAccountOwners();
-  ownershipReady.value = true;
 });
 
 const title = computed(() => {
@@ -421,20 +346,6 @@ const handleCopyClick = () => {
   nextTick(() => { amountInput.value?.focus(); });
 };
 
-const openCreateOwnerModal = (target, type = 'company', initialName = '') => { creatingOwnerFor.value = target; ownerTypeToCreate.value = type; newOwnerName.value = initialName.trim(); showCreateOwnerModal.value = true; nextTick(() => newOwnerInputRef.value?.focus()); };
-const cancelCreateOwner = () => { if (isInlineSaving.value) return; showCreateOwnerModal.value = false; newOwnerName.value = ''; if (creatingOwnerFor.value === 'from' && selectedFromOwner.value === '--CREATE_NEW--') selectedFromOwner.value = null; if (creatingOwnerFor.value === 'to' && selectedToOwner.value === '--CREATE_NEW--') selectedToOwner.value = null; };
-const saveNewOwner = async () => {
-  if (isInlineSaving.value) return; const name = newOwnerName.value.trim(); const type = ownerTypeToCreate.value; const target = creatingOwnerFor.value; if (!name) return; isInlineSaving.value = true; 
-  try {
-    let newItem;
-    if (type === 'company') { const existing = mainStore.companies.find(c => c.name.toLowerCase() === name.toLowerCase()); newItem = existing ? existing : await mainStore.addCompany(name); } 
-    else { const existing = mainStore.individuals.find(i => i.name.toLowerCase() === name.toLowerCase()); newItem = existing ? existing : await mainStore.addIndividual(name); }
-    const newOwnerKey = `${type}-${newItem._id}`;
-    if (target === 'from') selectedFromOwner.value = newOwnerKey; else selectedToOwner.value = newOwnerKey;
-    showCreateOwnerModal.value = false; newOwnerName.value = '';
-  } catch (e) { showError('Ошибка: '+e.message); } finally { isInlineSaving.value = false; }
-};
-
 const cancelCreateFromAccount = () => { 
     isCreatingFromAccount.value = false; 
     newFromAccountName.value = ''; 
@@ -444,16 +355,15 @@ const cancelCreateFromAccount = () => {
 const saveNewFromAccount = async () => {
   if (isInlineSaving.value) return; const name = newFromAccountName.value.trim(); if (!name) return; isInlineSaving.value = true;
   try {
-    let cId = null, iId = null; if (selectedFromOwner.value) { const [type, id] = selectedFromOwner.value.split('-'); if (type === 'company') cId = id; else iId = id; }
+
     // 🟢 PASS CASH REGISTER AND EXCLUDED FLAGS
     const newItem = await mainStore.addAccount({ 
         name: name, 
-        companyId: cId, 
-        individualId: iId,
+
         isCashRegister: isCreatingCashRegister.value,  // Касса (обычная или особая)
         isExcluded: isCreatingSpecialAccount.value      // Только для особых касс
     }); 
-    fromAccountId.value = newItem._id; onFromAccountSelected(newItem._id);
+    fromAccountId.value = newItem._id;
     cancelCreateFromAccount(); 
   } catch (e) { showError(e.message); } finally { isInlineSaving.value = false; }
 };
@@ -467,16 +377,15 @@ const cancelCreateToAccount = () => {
 const saveNewToAccount = async () => {
   if (isInlineSaving.value) return; const name = newToAccountName.value.trim(); if (!name) return; isInlineSaving.value = true;
   try {
-    let cId = null, iId = null; if (selectedToOwner.value) { const [type, id] = selectedToOwner.value.split('-'); if (type === 'company') cId = id; else iId = id; }
+
     // 🟢 PASS CASH REGISTER AND EXCLUDED FLAGS
     const newItem = await mainStore.addAccount({ 
         name: name, 
-        companyId: cId, 
-        individualId: iId,
+
         isCashRegister: isCreatingCashRegister.value,  // Касса (обычная или особая)
         isExcluded: isCreatingSpecialAccount.value      // Только для особых касс
     }); 
-    toAccountId.value = newItem._id; onToAccountSelected(newItem._id);
+    toAccountId.value = newItem._id;
     cancelCreateToAccount(); 
   } catch (e) { showError(e.message); } finally { isInlineSaving.value = false; }
 };
@@ -494,64 +403,23 @@ const handleSave = async () => {
   const cleanedAmount = (amountInput.value?.value || amount.value).replace(/ /g, '');
   const amountParsed = parseFloat(cleanedAmount);
   if (isNaN(amountParsed) || amountParsed <= 0) { showError('Введите корректную сумму'); return; }
-  if (!fromAccountId.value || (!isWithdrawal.value && !toAccountId.value)) { ensureAccountOwnership(); if (!showOwnerRepair.value) showError(isWithdrawal.value ? 'Выберите счёт списания' : 'Выберите счета отправителя и получателя'); return; }
-  if (!isWithdrawal.value && fromAccountId.value === toAccountId.value) { showError('Счета не должны совпадать'); return; }
+  if (!fromAccountId.value || (!isWithdrawal.value && !toAccountId.value)) { showError(isWithdrawal.value ? 'Выберите кошелёк списания' : 'Выберите кошельки отправителя и получателя'); return; }
+  if (!isWithdrawal.value && fromAccountId.value === toAccountId.value) { showError('Кошельки не должны совпадать'); return; }
   if (isWithdrawal.value && !withdrawalRecipient.value.trim()) { showError('Укажите получателя средств'); return; }
-  if (!ensureAccountOwnership()) return;
 
   const isEdit = !!props.transferToEdit;
   const transferId = props.transferToEdit?._id;
   const isClone = isCloneMode.value;
   const [year, month, day] = editableDate.value.split('-').map(Number); const finalDate = new Date(year, month - 1, day, 12, 0, 0); 
   
-  const resolveOwner = (accountId, ownerValue) => {
-      let cId = null;
-      let iId = null;
-      if (ownerValue && ownerValue !== '--CREATE_NEW--') {
-          const [type, id] = ownerValue.split('-');
-          if (type === 'company') cId = id;
-          else if (type === 'individual') iId = id;
-      }
-      if (!cId && !iId && accountId) {
-          const acc = mainStore.accounts.find(a => a._id === accountId);
-          if (acc) {
-               if (acc.companyId) cId = (typeof acc.companyId === 'object') ? acc.companyId._id : acc.companyId;
-               else if (acc.individualId) iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId;
-          }
-      }
-      return { companyId: cId, individualId: iId };
-  };
-
-  const fromOwnerData = resolveOwner(fromAccountId.value, selectedFromOwner.value);
-  const toOwnerData = isWithdrawal.value ? { companyId: null, individualId: null } : resolveOwner(toAccountId.value, selectedToOwner.value);
-
-  const fromCompanyId = fromOwnerData.companyId;
-  const fromIndividualId = fromOwnerData.individualId;
-  const toCompanyId = toOwnerData.companyId;
-  const toIndividualId = toOwnerData.individualId;
-  
-  const apiTransferPurpose = isWithdrawal.value ? 'withdrawal'
-      : resolvedFromOwnerKey.value === resolvedToOwnerKey.value ? 'internal' : 'inter_company';
-
   const finalCategoryId = categoryId.value;
-
-  try {
-      await mainStore.saveAccountOwners([
-          { accountId: fromAccountId.value, ownerKey: selectedFromOwner.value },
-          ...(!isWithdrawal.value ? [{ accountId: toAccountId.value, ownerKey: selectedToOwner.value }] : []),
-      ]);
-  } catch (e) {
-      showError('Ошибка привязки владельца к счёту: ' + (e.response?.data?.message || e.message || e));
-      return;
-  }
 
   const transferPayload = { 
       date: finalDate, amount: amountParsed,
       ...projectFields(selectedProjectId.value),
       fromAccountId: fromAccountId.value, toAccountId: isWithdrawal.value ? null : toAccountId.value,
-      fromCompanyId: fromCompanyId, toCompanyId: toCompanyId, 
-      fromIndividualId: fromIndividualId, toIndividualId: toIndividualId, 
-      categoryId: finalCategoryId, subcategoryId: subcategoryId.value, transferPurpose: apiTransferPurpose,
+
+      categoryId: finalCategoryId, subcategoryId: subcategoryId.value, transferPurpose: isWithdrawal.value ? 'withdrawal' : 'internal',
       transferReason: null, description: description.value.trim(), comment: comment.value,
       ...(selectedTaskId.value !== undefined ? { taskId:selectedTaskId.value } : {}),
       withdrawalRecipient: isWithdrawal.value ? withdrawalRecipient.value.trim() : null
@@ -576,7 +444,7 @@ const closePopup = () => { emit('close'); };
       <div class="operation-heading">
         <h3>{{ title }}</h3>
         <div class="transfer-modes" role="group" aria-label="Вид операции">
-          <button type="button" aria-label="Между счетами" title="Между счетами" :aria-pressed="!isWithdrawal" :class="{ active: !isWithdrawal }" @click="transferMode = 'internal'" :disabled="isReadOnly"><UiIcon name="transfer" /></button>
+          <button type="button" aria-label="Между кошельками" title="Между кошельками" :aria-pressed="!isWithdrawal" :class="{ active: !isWithdrawal }" @click="transferMode = 'internal'" :disabled="isReadOnly"><UiIcon name="transfer" /></button>
           <button type="button" aria-label="Вывод из системы" title="Вывод из системы" :aria-pressed="isWithdrawal" :class="{ active: isWithdrawal }" @click="transferMode = 'withdrawal'" :disabled="isReadOnly"><UiIcon name="logout" /></button>
         </div>
         <slot name="header-actions">
@@ -598,11 +466,11 @@ const closePopup = () => { emit('close'); };
     </div>
       
       <!-- СЧЕТ ОТПРАВИТЕЛЯ (с динамическим балансом) -->
-      <BaseSelect hide-selected-label v-if="!isCreatingFromAccount" searchable :mobile-search-focus="false" v-model="fromAccountId" :options="fromAccountOptions" placeholder="Со счета" label="Со счета" class="input-spacing" @change="handleFromAccountChange" :disabled="isReadOnly">
+      <BaseSelect hide-selected-label v-if="!isCreatingFromAccount" searchable :mobile-search-focus="false" v-model="fromAccountId" :options="fromAccountOptions" placeholder="Из кошелька" label="Из кошелька" class="input-spacing" @change="handleFromAccountChange" :disabled="isReadOnly">
           <template #action-item v-if="canEdit && !mainStore.chatFinance">
               <div class="dual-action-row">
-                  <button @click="showFromAccountInput" class="btn-dual-action left">Создать счет</button>
-                  <button @click="openCashChoice('from')" class="btn-dual-action right"> Создать кассу</button>
+                  <button @click="showFromAccountInput" class="btn-dual-action left">Создать кошелёк</button>
+                  <button @click="openCashChoice('from')" class="btn-dual-action right"> Наличный кошелёк</button>
               </div>
           </template>
       </BaseSelect>
@@ -616,30 +484,14 @@ const closePopup = () => { emit('close'); };
       </div>
 
       <!-- 🟢 УСЛОВНЫЙ РЕНДЕРИНГ: Отправитель -->
-      <div v-if="isFromOwnerSelectVisible && !(showCreateOwnerModal && creatingOwnerFor === 'from')" class="input-spacing">
-          <BaseSelect hide-selected-label searchable v-model="selectedFromOwner" :options="ownerOptions" placeholder="Владельцы счетов (отправитель)" label="Владельцы счетов (отправитель)" @change="handleFromOwnerChange" :disabled="isReadOnly || mainStore.chatFinance">
-              <template #action-item="{ query }" v-if="canEdit && !mainStore.chatFinance">
-                  <div class="dual-action-row">
-                      <button @click="openCreateOwnerModal('from', 'company', query)" class="btn-dual-action left">+ Создать Компанию</button>
-                      <button @click="openCreateOwnerModal('from', 'individual', query)" class="btn-dual-action right">+ Создать Физлицо</button>
-                  </div>
-              </template>
-          </BaseSelect>
-      </div>
-      <div v-else-if="isFromOwnerSelectVisible && creatingOwnerFor === 'from'" class="inline-create-form input-spacing">
-          <input type="text" v-model="newOwnerName" :placeholder="ownerTypeToCreate === 'company' ? 'Название компании' : 'Имя Физлица'" ref="newOwnerInputRef" @keyup.enter="saveNewOwner" @keyup.esc="cancelCreateOwner" autocomplete="off" />
-          <button @click="saveNewOwner" class="btn-inline-save" :disabled="isInlineSaving">✓</button>
-          <button type="button" @click="cancelCreateOwner" class="btn-inline-cancel ui-icon-button" :disabled="isInlineSaving" aria-label="Отменить"><UiIcon name="close" /></button>
-      </div>
-
 
       <template v-if="!isWithdrawal">
       <!-- СЧЕТ ПОЛУЧАТЕЛЯ -->
-      <BaseSelect hide-selected-label v-if="!isCreatingToAccount" searchable :mobile-search-focus="false" v-model="toAccountId" :options="toAccountOptions" placeholder="На счет" label="На счет" class="input-spacing" @change="handleToAccountChange" :disabled="isReadOnly">
+      <BaseSelect hide-selected-label v-if="!isCreatingToAccount" searchable :mobile-search-focus="false" v-model="toAccountId" :options="toAccountOptions" placeholder="В кошелёк" label="В кошелёк" class="input-spacing" @change="handleToAccountChange" :disabled="isReadOnly">
           <template #action-item v-if="canEdit && !mainStore.chatFinance">
               <div class="dual-action-row">
-                  <button @click="showToAccountInput" class="btn-dual-action left">Создать счет</button>
-                  <button @click="openCashChoice('to')" class="btn-dual-action right"> Создать кассу</button>
+                  <button @click="showToAccountInput" class="btn-dual-action left">Создать кошелёк</button>
+                  <button @click="openCashChoice('to')" class="btn-dual-action right"> Наличный кошелёк</button>
               </div>
           </template>
       </BaseSelect>
@@ -653,22 +505,6 @@ const closePopup = () => { emit('close'); };
       </div>
 
       <!-- 🟢 УСЛОВНЫЙ РЕНДЕРИНГ: Получатель -->
-      <div v-if="isToOwnerSelectVisible && !(showCreateOwnerModal && creatingOwnerFor === 'to')" class="input-spacing">
-          <BaseSelect hide-selected-label searchable v-model="selectedToOwner" :options="ownerOptions" placeholder="Владельцы счетов (получатель)" label="Владельцы счетов (получатель)" @change="handleToOwnerChange" :disabled="isReadOnly || mainStore.chatFinance">
-              <template #action-item="{ query }" v-if="canEdit && !mainStore.chatFinance">
-                  <div class="dual-action-row">
-                      <button @click="openCreateOwnerModal('to', 'company', query)" class="btn-dual-action left">+ Создать Компанию</button>
-                      <button @click="openCreateOwnerModal('to', 'individual', query)" class="btn-dual-action right">+ Создать Физлицо</button>
-                  </div>
-              </template>
-          </BaseSelect>
-      </div>
-      <div v-else-if="isToOwnerSelectVisible && creatingOwnerFor === 'to'" class="inline-create-form input-spacing">
-          <input type="text" v-model="newOwnerName" :placeholder="ownerTypeToCreate === 'company' ? 'Название компании' : 'Имя Физлица'" ref="newOwnerInputRef" @keyup.enter="saveNewOwner" @keyup.esc="cancelCreateOwner" autocomplete="off" />
-          <button @click="saveNewOwner" class="btn-inline-save" :disabled="isInlineSaving">✓</button>
-          <button type="button" @click="cancelCreateOwner" class="btn-inline-cancel ui-icon-button" :disabled="isInlineSaving" aria-label="Отменить"><UiIcon name="close" /></button>
-      </div>
-
 
       <div class="input-spacing" data-testid="transfer-project-field">
           <BaseSelect hide-selected-label v-model="selectedProjectId" :options="projectOptions" placeholder="Проект" label="Проект" :disabled="isReadOnly" />
@@ -717,14 +553,11 @@ const closePopup = () => { emit('close'); };
       
     </div>
 
-
     <!-- Removed: Cash choice and special cash info modals -->
 
   </div>
 
-  <AccountOwnerRepairModal v-if="showOwnerRepair" :items="ownerRepairItems" @close="showOwnerRepair = false" @saved="onOwnerRepairSaved" />
-
-  <InfoModal v-if="showInfoModal && !showOwnerRepair" :title="infoModalTitle" :message="infoModalMessage" @close="showInfoModal = false" />
+  <InfoModal v-if="showInfoModal" :title="infoModalTitle" :message="infoModalMessage" @close="showInfoModal = false" />
   <ConfirmationPopup v-if="isDeleteConfirmVisible" title="Подтвердите удаление" message="Вы уверены, что хотите удалить этот перевод?" @close="isDeleteConfirmVisible = false" @confirm="onDeleteConfirmed" />
 </template>
 
@@ -804,7 +637,6 @@ h3 { color: #1a1a1a; margin-top: 0; margin-bottom: 2rem; text-align: left; font-
 .btn-modal-create { background-color: var(--color-transfer); color: white; } 
 .btn-modal-create:hover { background-color: #444; }
 
-.smart-create-owner { border-top: 1px solid #E0E0E0; margin-top: 1.5rem; padding-top: 1.5rem; }
 .smart-create-title { font-size: 18px; font-weight: 600; color: #1a1a1a; text-align: center; margin-top: 0; margin-bottom: 1.5rem; }
 .smart-create-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 1.5rem;  }
 .smart-create-tabs button { flex: 1; padding: 12px; font-size: 14px; font-weight: 500; border: 1px solid #E0E0E0; border-radius: 8px; background: #FFFFFF; color: #030303; cursor: pointer; transition: all 0.2s; }

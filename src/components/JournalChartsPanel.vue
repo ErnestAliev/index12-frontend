@@ -174,16 +174,11 @@ const chartCards = computed(() => {
     },
     {
       key: 'accounts',
-      title: 'По счетам',
+      title: 'По кошелькам',
       note: 'Внешнее кольцо: доход. Внутреннее: расход.',
-      items: buildGroupedItems('Счет', 'Без счета')
+      items: buildGroupedItems('Кошелёк', 'Без кошелька')
     },
-    {
-      key: 'owners',
-      title: 'Компании / Физлица',
-      note: 'Внешнее кольцо: доход. Внутреннее: расход.',
-      items: buildGroupedItems('Компания/Физлицо', 'Без владельца')
-    }
+
   ];
 
   const ratioCard = {

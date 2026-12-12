@@ -15,8 +15,6 @@ const mainStore = useMainStore();
 const showCreateEntityModal = ref(false);
 const createEntityType = ref('');
 
-
-
 // Get items from store for each entity type
 const accountItems = computed(() => mainStore.accounts || []);
 const companyItems = computed(() => mainStore.companies || []);
@@ -27,8 +25,8 @@ const categoryItems = computed(() => mainStore.categories || []);
 
 // Tab definitions with default order
 const defaultTabs = [
-  { id: 'accounts', label: 'Счета/Кассы', component: null },
-  { id: 'companies', label: 'Компании', component: null },
+  { id: 'accounts', label: 'Кошелёк', component: null },
+  { id: 'companies', label: 'Организации', component: null },
   { id: 'individuals', label: 'Физлица', component: null },
   { id: 'contractors', label: 'Контрагенты', component: null },
   { id: 'projects', label: 'Проекты', component: null },
@@ -39,7 +37,6 @@ const defaultTabs = [
   { id: 'incomes', label: 'Доходы', component: null },
   { id: 'expenses', label: 'Расходы', component: null },
 
-
 ];
 
 const tabs = ref([...defaultTabs]);
@@ -47,7 +44,6 @@ const tabs = ref([...defaultTabs]);
 const contractorsEditorRef = ref(null);
 const projectsEditorRef = ref(null);
 const categoriesEditorRef = ref(null);
-
 
 const activeTabId = ref('accounts');
 const draggedTabId = ref(null);
@@ -135,7 +131,7 @@ const currentEntityName = computed(() => {
   if (!tab) return 'объект';
   
   const names = {
-    accounts: 'счет',
+    accounts: 'кошелёк',
     companies: 'компанию',
     individuals: 'физлицо',
     contractors: 'контрагента',
@@ -149,7 +145,7 @@ const currentEntityName = computed(() => {
 // Get button config for current tab
 const currentButtonConfig = computed(() => {
   const configs = {
-    accounts: { show: true, label: 'Создать счет', color: '#10b981', handler: startCreating },
+    accounts: { show: true, label: 'Создать кошелёк', color: '#10b981', handler: startCreating },
     companies: { show: true, label: 'Создать компанию', color: '#10b981', handler: startCreating },
     individuals: { show: true, label: 'Создать физлицо', color: '#10b981', handler: startCreating },
     contractors: { show: true, label: 'Создать контрагента', color: '#10b981', handler: startCreating },
@@ -180,7 +176,6 @@ const handleEntityCreated = (newItem) => {
 const closeModal = () => {
   emit('close');
 };
-
 
 </script>
 
@@ -217,7 +212,7 @@ const closeModal = () => {
         <EntityListEditor
           v-if="activeTabId === 'accounts'"
           ref="accountsEditorRef"
-          title="Редактирование счетов"
+          title="Редактирование кошельков"
           entity-type="accounts"
           widget-key="accounts"
           :items="accountItems"
@@ -272,9 +267,7 @@ const closeModal = () => {
           @close="() => {}"
           @save="(items) => mainStore.batchUpdateEntities('projects', items)"
         />
-        
 
-        
         <!-- Transfers Tab -->
         <TransferListEditor
           v-else-if="activeTabId === 'transfers'"
@@ -282,9 +275,7 @@ const closeModal = () => {
           widget-key="transfers"
           @close="() => {}"
         />
-        
 
-        
         <!-- Categories Tab -->
         <EntityListEditor
           v-else-if="activeTabId === 'categories'"
@@ -315,9 +306,6 @@ const closeModal = () => {
           widget-key="expenseList"
           @close="() => {}"
         />
-        
-
-        
 
       </div>
       

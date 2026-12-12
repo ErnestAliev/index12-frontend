@@ -55,7 +55,7 @@ onMounted(load);
 </script>
 <template>
   <TeamChatDialog
-    :title="`Счета: ${member.name}`"
+    :title="`Кошельки: ${member.name}`"
     :busy="busy"
     @close="emit('close')"
   >
@@ -63,8 +63,8 @@ onMounted(load);
       <input
         v-model="query"
         type="search"
-        placeholder="Найти счёт"
-        aria-label="Найти счёт"
+        placeholder="Найти кошелёк"
+        aria-label="Найти кошелёк"
       />
       <p v-if="loading" role="status">Загрузка…</p>
       <p v-else-if="!visible.length && !error">Список пуст</p>

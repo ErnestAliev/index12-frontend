@@ -120,14 +120,11 @@ export const useRepairStore = defineStore('repairStore', () => {
 
                     // Списали
                     updateBalance(newSnapshot.accountBalances, richOp.fromAccountId, -absAmt);
-                    updateBalance(newSnapshot.companyBalances, richOp.fromCompanyId, -absAmt);
-                    updateBalance(newSnapshot.individualBalances, richOp.fromIndividualId, -absAmt);
 
                     // Начислили
                     if (!isPersonalTransferWithdrawal) {
                         updateBalance(newSnapshot.accountBalances, richOp.toAccountId, absAmt);
-                        updateBalance(newSnapshot.companyBalances, richOp.toCompanyId, absAmt);
-                        updateBalance(newSnapshot.individualBalances, richOp.toIndividualId, absAmt);
+
                     }
                 }
                 // Доход/Расход
@@ -143,10 +140,9 @@ export const useRepairStore = defineStore('repairStore', () => {
                     }
 
                     if (!isRetailWriteOff) {
-                        updateBalance(newSnapshot.companyBalances, richOp.companyId, effectiveAmount);
+
                     }
 
-                    updateBalance(newSnapshot.individualBalances, richOp.individualId, effectiveAmount);
                     updateBalance(newSnapshot.individualBalances, richOp.counterpartyIndividualId, effectiveAmount);
                     updateBalance(newSnapshot.contractorBalances, richOp.contractorId, effectiveAmount);
                     updateBalance(newSnapshot.projectBalances, projectGroupId(richOp), effectiveAmount);
@@ -203,11 +199,8 @@ export const useRepairStore = defineStore('repairStore', () => {
         const STORAGE_KEY = 'app_data_version';
         const lastVersion = parseInt(localStorage.getItem(STORAGE_KEY) || '0');
 
-
-
         // Если версия в коде больше, чем у юзера -> Запускаем лечение
         if (DATA_VERSION > lastVersion) {
-
 
             const success = await runFullRepair();
 

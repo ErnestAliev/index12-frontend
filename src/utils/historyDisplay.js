@@ -16,7 +16,7 @@ const fields = {
   date: "Дата",
   amount: "Сумма",
   category: "Категория",
-  account: "Счёт",
+  account: "Кошелёк",
   route: "Маршрут",
   contractor: "Контрагент",
   project: "Проект",
@@ -35,7 +35,7 @@ const preferences = {
   theme: "Режим темы",
   dashboardLayout: "Виджеты: расположение",
   dashboardForecastState: "Виджеты: прогноз",
-  accountVisibilityMode: "Видимость счетов",
+  accountVisibilityMode: "Видимость кошельков",
   universalEditModalTabOrder: "Порядок вкладок",
   codexWindow: "Окно Codex",
   homeWindow: "Основное окно",
@@ -43,8 +43,8 @@ const preferences = {
   journalWindow: "Журнал операций",
 };
 const parts = {
-  accounts: "Счета/Кассы",
-  companies: "Владельцы счетов",
+  accounts: "Кошелёк",
+  companies: "Организации",
   contractors: "Контрагенты",
   projects: "Проекты",
   individuals: "Физлица",

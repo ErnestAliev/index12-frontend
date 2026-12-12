@@ -12,15 +12,11 @@ import { aggregateSubcategories, getCategoryDetailLabel, getSubcategoryName } fr
 import { createOperationSync } from '@/utils/operationSync';
 import { purchaseCell, previewPurchase } from '@/utils/intercompanyPurchase';
 import { detectCompanyLegalForm, getDefaultTaxPercentByName, normalizeTaxRegime } from '@/utils/companyTax';
-import { accountOwnerUpdates, getAccountOwnerKey } from '@/utils/accountOwnership.js';
 
 axios.defaults.withCredentials = true;
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api';
 
-
-
 export const useMainStore = defineStore('mainStore', () => {
-
 
     // 🟢 CONNECT SUB-STORES
     const uiStore = useUiStore();
@@ -198,7 +194,6 @@ export const useMainStore = defineStore('mainStore', () => {
     const categories = ref([]);
     const subcategories = ref([]);
     const credits = ref([]);
-
 
     // 🟢 Prepayments are stored in categories with isPrepayment: true
     const prepayments = computed(() => categories.value.filter(c => c.isPrepayment === true));
@@ -712,16 +707,9 @@ export const useMainStore = defineStore('mainStore', () => {
         return false;
     };
 
-
-
-
     const getAllRelevantOps = computed(() => {
         return allKnownOperations.value.filter(op => _isOpVisible(op));
     });
-
-
-
-
 
     // ... (Categories/Contractors getters remain unchanged) ...
 
@@ -746,15 +734,9 @@ export const useMainStore = defineStore('mainStore', () => {
     });
 
     const visibleContractors = computed(() => {
-        const myEntityNames = new Set([
-            ...companies.value.map(c => c.name.toLowerCase().trim()),
-            ...individuals.value.map(i => i.name.toLowerCase().trim())
-        ]);
-
         return contractors.value.filter(c => {
             const n = c.name.toLowerCase().trim();
             if (n === 'физлица' || n === 'individuals') return false;
-            if (myEntityNames.has(n)) return false;
             return true;
         });
     });
@@ -769,8 +751,6 @@ export const useMainStore = defineStore('mainStore', () => {
         });
         return _dedupeOperationList(operationSync.apply(allOps));
     });
-
-
 
     async function _fetchOperationsListChunked(startDate, endDate, chunkDays = 120) {
         const out = [];
@@ -945,14 +925,7 @@ export const useMainStore = defineStore('mainStore', () => {
             if (!isPersonalTransferWithdrawal(op)) {
                 updateMap(s.accountBalances, op.toAccountId, absAmt * sign);
             }
-            updateMap(s.companyBalances, op.fromCompanyId, -absAmt * sign);
-            if (!isPersonalTransferWithdrawal(op)) {
-                updateMap(s.companyBalances, op.toCompanyId, absAmt * sign);
-            }
-            updateMap(s.individualBalances, op.fromIndividualId, -absAmt * sign);
-            if (!isPersonalTransferWithdrawal(op)) {
-                updateMap(s.individualBalances, op.toIndividualId, absAmt * sign);
-            }
+
         } else {
             if (_isRetailWriteOff(op)) return;
             const isIncome = op.type === 'income';
@@ -961,8 +934,7 @@ export const useMainStore = defineStore('mainStore', () => {
             if (op.accountId) {
                 updateMap(s.accountBalances, op.accountId, netChange);
             }
-            updateMap(s.companyBalances, op.companyId, netChange);
-            updateMap(s.individualBalances, op.individualId, netChange);
+
             if (!op.purchaseGroupId) updateMap(s.individualBalances, op.counterpartyIndividualId, netChange);
             updateMap(s.contractorBalances, op.contractorId, netChange);
             updateMap(s.projectBalances, projectGroupId(op), netChange);
@@ -1102,8 +1074,6 @@ export const useMainStore = defineStore('mainStore', () => {
             }));
     });
 
-
-
     const futureAccountBalances = computed(() => {
         // Base = current account balances (already respects period filter and excluded accounts)
         const baseMap = new Map();
@@ -1125,48 +1095,6 @@ export const useMainStore = defineStore('mainStore', () => {
             });
             return acc;
         }, []);
-    });
-
-    const currentCompanyBalances = computed(() => {
-        const result = [];
-
-        // Add all companies with their account balances
-        companies.value.forEach(comp => {
-            const targetId = _toStr(comp._id);
-            const linked = currentAccountBalances.value.filter(a => {
-                return _toStr(a.companyId) === targetId;
-            });
-            const total = linked.reduce((sum, acc) => sum + acc.balance, 0);
-            result.push({ ...comp, balance: total, entityType: 'company' });
-        });
-
-        // Add account-owner individuals
-        currentAccountOwnerIndividuals.value.forEach(ind => {
-            result.push({ ...ind, entityType: 'individual' });
-        });
-
-        return result;
-    });
-
-    const futureCompanyBalances = computed(() => {
-        const result = [];
-
-        // Add all companies with their future account balances
-        companies.value.forEach(comp => {
-            const targetId = _toStr(comp._id);
-            const linked = futureAccountBalances.value.filter(a => {
-                return _toStr(a.companyId) === targetId;
-            });
-            const total = linked.reduce((sum, acc) => sum + acc.balance, 0);
-            result.push({ ...comp, balance: total, entityType: 'company' });
-        });
-
-        // Add future account-owner individuals
-        futureAccountOwnerIndividuals.value.forEach(ind => {
-            result.push({ ...ind, entityType: 'individual' });
-        });
-
-        return result;
     });
 
     const currentContractorBalances = computed(() => {
@@ -1231,17 +1159,16 @@ export const useMainStore = defineStore('mainStore', () => {
             if (isTransfer(op)) {
                 let fromId, toId;
                 if (entityIdField === 'accountId') { fromId = op.fromAccountId; toId = op.toAccountId; }
-                else if (entityIdField === 'companyId') { fromId = op.fromCompanyId; toId = op.toCompanyId; }
-                else if (entityIdField === 'individualId') { fromId = op.fromIndividualId; toId = op.toIndividualId; }
+
                 else continue;
                 fromId = fromId?._id || fromId; toId = toId?._id || toId;
                 if (fromId && (!isAccountBalance || !_isAccountExcluded(fromId))) { if (futureMap[fromId] === undefined) futureMap[fromId] = 0; futureMap[fromId] -= amt; }
                 if (!isPersonalTransferWithdrawal(op) && toId && (!isAccountBalance || !_isAccountExcluded(toId))) { if (futureMap[toId] === undefined) futureMap[toId] = 0; futureMap[toId] += amt; }
             } else {
                 if (entityIdField === 'individualId') {
-                    const ownerId = op.individualId?._id || op.individualId;
+
                     const contrId = op.purchaseGroupId ? null : op.counterpartyIndividualId?._id || op.counterpartyIndividualId;
-                    if (ownerId) { if (futureMap[ownerId] === undefined) futureMap[ownerId] = 0; if (op.type === 'income') futureMap[ownerId] += (Number(op.amount) || 0); else futureMap[ownerId] -= amt; }
+
                     if (contrId) { if (futureMap[contrId] === undefined) futureMap[contrId] = 0; if (op.type === 'income') futureMap[contrId] += (Number(op.amount) || 0); else futureMap[contrId] -= amt; }
                 } else {
                     let id = op[entityIdField]; id = id?._id || id; if (!id) continue;
@@ -1325,17 +1252,16 @@ export const useMainStore = defineStore('mainStore', () => {
             if (isTransfer(op)) {
                 let fromId, toId;
                 if (entityIdField === 'accountId') { fromId = op.fromAccountId; toId = op.toAccountId; }
-                else if (entityIdField === 'companyId') { fromId = op.fromCompanyId; toId = op.toCompanyId; }
-                else if (entityIdField === 'individualId') { fromId = op.fromIndividualId; toId = op.toIndividualId; }
+
                 else continue;
                 fromId = fromId?._id || fromId; toId = toId?._id || toId;
                 if (fromId) { if (futureMap[fromId] === undefined) futureMap[fromId] = 0; futureMap[fromId] -= amt; }
                 if (!isPersonalTransferWithdrawal(op) && toId) { if (futureMap[toId] === undefined) futureMap[toId] = 0; futureMap[toId] += amt; }
             } else {
                 if (entityIdField === 'individualId') {
-                    const ownerId = op.individualId?._id || op.individualId;
+
                     const contrId = op.purchaseGroupId ? null : op.counterpartyIndividualId?._id || op.counterpartyIndividualId;
-                    if (ownerId) { if (futureMap[ownerId] === undefined) futureMap[ownerId] = 0; if (op.type === 'income') futureMap[ownerId] += (Number(op.amount) || 0); else futureMap[ownerId] -= amt; }
+
                     if (contrId) { if (futureMap[contrId] === undefined) futureMap[contrId] = 0; if (op.type === 'income') futureMap[contrId] += (Number(op.amount) || 0); else futureMap[contrId] -= amt; }
                 } else {
                     let id = op[entityIdField]; id = id?._id || id; if (!id) continue;
@@ -1399,144 +1325,18 @@ export const useMainStore = defineStore('mainStore', () => {
         });
     });
 
-    // 🟢 Account Owner Individuals: Individuals who own accounts (account-based balances)
-    const currentAccountOwnerIndividuals = computed(() => {
-        const ownerIds = new Set();
-        currentAccountBalances.value.forEach(a => {
-            if (a.individualId) {
-                const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                if (iId) ownerIds.add(String(iId));
-            }
-        });
-
-        return individuals.value
-            .filter(i => ownerIds.has(String(i._id)))
-            .map(i => {
-                const linkedAccounts = currentAccountBalances.value.filter(a => {
-                    const indId = (a.individualId && typeof a.individualId === 'object') ? a.individualId._id : a.individualId;
-                    return String(indId) === String(i._id);
-                });
-                const total = linkedAccounts.reduce((sum, acc) => sum + acc.balance, 0);
-                return { ...i, balance: total };
-            });
-    });
-
-    const futureAccountOwnerIndividuals = computed(() => {
-        const ownerIds = new Set();
-        futureAccountBalances.value.forEach(a => {
-            if (a.individualId) {
-                const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                if (iId) ownerIds.add(String(iId));
-            }
-        });
-
-        return individuals.value
-            .filter(i => ownerIds.has(String(i._id)))
-            .map(i => {
-                const linkedAccounts = futureAccountBalances.value.filter(a => {
-                    const indId = (a.individualId && typeof a.individualId === 'object') ? a.individualId._id : a.individualId;
-                    return String(indId) === String(i._id);
-                });
-                const total = linkedAccounts.reduce((sum, acc) => sum + acc.balance, 0);
-                return { ...i, balance: total };
-            });
-    });
-
     // 🟢 Transaction Individuals: Individuals without accounts (transaction-based balances only)
     const currentIndividualBalances = computed(() => {
-        // Get set of individuals who own accounts
-        const accountOwnerIds = new Set();
-        accounts.value.forEach(a => {
-            if (a.individualId) {
-                const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                if (iId) accountOwnerIds.add(String(iId));
-            }
-        });
-
-        const opsMap = new Map();
-        currentOps.value.forEach(op => {
-            const amt = Math.abs(Number(op.amount) || 0);
-            if (op.type === 'transfer' || op.isTransfer) {
-                if (op.fromIndividualId) {
-                    const key = _toStr(op.fromIndividualId);
-                    // Only count transfers for non-account-owners
-                    if (!accountOwnerIds.has(key)) {
-                        opsMap.set(key, (opsMap.get(key) || 0) - amt);
-                    }
-                }
-                if (!isPersonalTransferWithdrawal(op) && op.toIndividualId) {
-                    const key = _toStr(op.toIndividualId);
-                    // Only count transfers for non-account-owners
-                    if (!accountOwnerIds.has(key)) {
-                        opsMap.set(key, (opsMap.get(key) || 0) + amt);
-                    }
-                }
-            } else {
-                const sign = op.type === 'income' ? 1 : -1;
-                const value = amt * sign;
-
-                // Skip individualId (account owner) - their balance comes from accounts
-                // Only count counterpartyIndividualId for transaction-based individuals
-                if (op.counterpartyIndividualId) {
-                    const key = _toStr(op.counterpartyIndividualId);
-                    if (!accountOwnerIds.has(key)) {
-                        opsMap.set(key, (opsMap.get(key) || 0) + value);
-                    }
-                }
-            }
-        });
-
-        const hiddenIndividualIds = new Set();
-        if (!includeExcludedInTotal.value) {
-            accounts.value.forEach(a => {
-                if (a && a.isExcluded && a.individualId) {
-                    const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                    if (iId) hiddenIndividualIds.add(String(iId));
-                }
-            });
+        const totals = new Map();
+        for (const op of currentOps.value) {
+            if (isTransfer(op) || op.purchaseGroupId || !op.counterpartyIndividualId) continue;
+            const id = _toStr(op.counterpartyIndividualId);
+            totals.set(id,(totals.get(id)||0) + (op.type === 'income' ? 1 : -1)*Math.abs(Number(op.amount)||0));
         }
-
-        // Only return individuals who don't own accounts
-        return individuals.value
-            .filter(i => !accountOwnerIds.has(String(i._id)))
-            .filter(i => !hiddenIndividualIds.has(String(i._id)))
-            .map(i => ({
-                ...i,
-                balance: opsMap.get(String(i._id)) || 0
-            }));
+        return individuals.value.map(person => ({...person,balance:totals.get(String(person._id))||0}));
     });
 
-    const futureIndividualBalances = computed(() => {
-        // Get set of individuals who own accounts
-        const accountOwnerIds = new Set();
-        accounts.value.forEach(a => {
-            if (a.individualId) {
-                const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                if (iId) accountOwnerIds.add(String(iId));
-            }
-        });
-
-        const hiddenIndividualIds = new Set();
-        if (!includeExcludedInTotal.value) {
-            accounts.value.forEach(a => {
-                if (a && a.isExcluded && a.individualId) {
-                    const iId = typeof a.individualId === 'object' ? a.individualId._id : a.individualId;
-                    if (iId) hiddenIndividualIds.add(String(iId));
-                }
-            });
-        }
-
-        // Only return individuals who don't own accounts
-        return individuals.value
-            .filter(i => !accountOwnerIds.has(String(i._id)))
-            .filter(i => !hiddenIndividualIds.has(String(i._id)))
-            .map(i => {
-                const curr = currentIndividualBalances.value.find(c => c._id === i._id);
-                const base = curr ? curr.balance : 0;
-                const change = futureIndividualChanges.value.find(f => f._id === i._id)?.balance || 0;
-                return { ...i, balance: base + change };
-            });
-    });
+    const futureIndividualBalances = computed(() => currentIndividualBalances.value.map(person => ({...person,balance:person.balance+(futureIndividualChanges.value.find(row=>row._id===person._id)?.balance||0)})));
 
     const currentTotalBalance = computed(() => {
         return currentAccountBalances.value.reduce((sum, a) => sum + a.balance, 0);
@@ -1630,25 +1430,19 @@ export const useMainStore = defineStore('mainStore', () => {
         bindEntity('projectId', projects);
         bindEntity('categoryId', categories);
         bindEntity('subcategoryId', subcategories);
-        bindEntity('companyId', companies);
+        bindEntity('documentCompanyId', companies);
         bindEntity('contractorId', contractors);
-        bindEntity('individualId', individuals);
         bindEntity('counterpartyIndividualId', individuals);
         bindEntity('counterpartyCompanyId', companies);
 
         const hasTransferRouteFields = !!(
-            populated.fromAccountId || populated.toAccountId ||
-            populated.fromCompanyId || populated.toCompanyId ||
-            populated.fromIndividualId || populated.toIndividualId
+            populated.fromAccountId || populated.toAccountId
         );
 
         if (populated.isTransfer || hasTransferRouteFields) {
             bindEntity('fromAccountId', accounts);
             bindEntity('toAccountId', accounts);
-            bindEntity('fromCompanyId', companies);
-            bindEntity('toCompanyId', companies);
-            bindEntity('fromIndividualId', individuals);
-            bindEntity('toIndividualId', individuals);
+
         }
 
         // Если есть splitMeta, достанем projectIds для редактирования/отображения
@@ -1782,10 +1576,7 @@ export const useMainStore = defineStore('mainStore', () => {
                     amount: Math.abs(Number(incomeOp.amount)),
                     fromAccountId: expenseOp.accountId,
                     toAccountId: incomeOp.accountId,
-                    fromCompanyId: expenseOp.companyId,
-                    toCompanyId: incomeOp.companyId,
-                    fromIndividualId: expenseOp.individualId,
-                    toIndividualId: incomeOp.individualId,
+
                     dayOfYear: incomeOp.dayOfYear || expenseOp.dayOfYear,
                     cellIndex: incomeOp.cellIndex || expenseOp.cellIndex || 0,
                     categoryId: incomeOp.categoryId || expenseOp.categoryId || { _id: 'transfer', name: 'Перевод' },
@@ -2006,7 +1797,6 @@ export const useMainStore = defineStore('mainStore', () => {
                 _triggerProjectionUpdate();
                 return parentOp;
             }
-
 
             const tempId = `temp_${Date.now()}_${++operationCreationSequence}`;
             const tempOp = {
@@ -2675,8 +2465,7 @@ export const useMainStore = defineStore('mainStore', () => {
                         syncVersion: Math.max(Number(incomeOp.syncVersion || 0), Number(expenseOp.syncVersion || 0)),
                         transferGroupId: groupId, amount: Math.abs(Number(incomeOp.amount)),
                         fromAccountId: expenseOp.accountId, toAccountId: incomeOp.accountId,
-                        fromCompanyId: expenseOp.companyId, toCompanyId: incomeOp.companyId,
-                        fromIndividualId: expenseOp.individualId, toIndividualId: incomeOp.individualId,
+
                         dayOfYear: incomeOp.dayOfYear || expenseOp.dayOfYear,
                         cellIndex: incomeOp.cellIndex || expenseOp.cellIndex || 0,
                         categoryId: incomeOp.categoryId || expenseOp.categoryId || { _id: 'transfer', name: 'Перевод' },
@@ -2872,14 +2661,10 @@ export const useMainStore = defineStore('mainStore', () => {
                     isWithdrawal: true,
                     amount: Math.abs(Number(transferData.amount)),
                     accountId: transferData.fromAccountId,
-                    companyId: transferData.fromCompanyId,
-                    individualId: transferData.fromIndividualId,
+
                     fromAccountId: transferData.fromAccountId,
                     toAccountId: transferData.toAccountId,
-                    fromCompanyId: transferData.fromCompanyId,
-                    toCompanyId: transferData.toCompanyId,
-                    fromIndividualId: transferData.fromIndividualId,
-                    toIndividualId: transferData.toIndividualId,
+
                     transferPurpose: transferData.transferPurpose,
                     transferReason: transferData.transferReason || null,
                     withdrawalRecipient: transferData.withdrawalRecipient || null,
@@ -2907,10 +2692,7 @@ export const useMainStore = defineStore('mainStore', () => {
                     amount: Math.abs(Number(transferData.amount)),
                     fromAccountId: transferData.fromAccountId,
                     toAccountId: transferData.toAccountId,
-                    fromCompanyId: transferData.fromCompanyId,
-                    toCompanyId: transferData.toCompanyId,
-                    fromIndividualId: transferData.fromIndividualId,
-                    toIndividualId: transferData.toIndividualId,
+
                     dateKey: dateKey,
                     cellIndex: reservation.cellIndex,
                     date: finalDate,
@@ -2982,8 +2764,7 @@ export const useMainStore = defineStore('mainStore', () => {
                     isWithdrawal: true,
                     transferGroupId: null,
                     accountId: transferData.fromAccountId || null,
-                    companyId: transferData.fromCompanyId || null,
-                    individualId: transferData.fromIndividualId || null,
+
                     categoryId: transferData.categoryId !== undefined ? transferData.categoryId : oldOp?.categoryId?._id || oldOp?.categoryId || await _getOrCreateTransferCategory(),
                     withdrawalRecipient: transferData.withdrawalRecipient || null,
                     destination: transferData.withdrawalRecipient || 'Вне системы',
@@ -2997,8 +2778,7 @@ export const useMainStore = defineStore('mainStore', () => {
                     isTransfer: true,
                     isWithdrawal: false,
                     accountId: null,
-                    companyId: null,
-                    individualId: null,
+
                     destination: null,
                     description: transferData.description ?? oldOp?.description ?? ''
                 };
@@ -3062,8 +2842,6 @@ export const useMainStore = defineStore('mainStore', () => {
             payload = {
                 name: data.name,
                 initialBalance: data.initialBalance || 0,
-                companyId: data.companyId || null,
-                individualId: data.individualId || null,
                 isExcluded: !!data.isExcluded,
                 isCashRegister: !!data.isCashRegister,  // 🟢 Pass cash register flag
                 taxRegime: data.taxRegime || null,
@@ -3120,20 +2898,6 @@ export const useMainStore = defineStore('mainStore', () => {
         return res.data;
     }
     async function addCredit(data) { const res = await axios.post(`${API_BASE_URL}/credits`, data); if (!credits.value.find(i => _idsMatch(i._id, res.data._id))) credits.value.push(res.data); return res.data; }
-
-    async function saveAccountOwners(links) {
-        const updates = accountOwnerUpdates(links, accounts.value, companies.value, individuals.value);
-        if (!updates.length) return;
-        const res = await axios.put(`${API_BASE_URL}/accounts/batch-update`, updates);
-        if (!Array.isArray(res.data) || links.some(link => {
-            const account = res.data.find(a => String(a._id) === String(link.accountId));
-            return getAccountOwnerKey(account, companies.value, individuals.value) !== link.ownerKey;
-        })) {
-            throw new Error('Сервер не подтвердил сохранение привязки. Попробуйте ещё раз.');
-        }
-        accounts.value = _sortByOrder(res.data);
-        await fetchSnapshot();
-    }
 
     async function batchUpdateEntities(path, items) {
         try {
@@ -3286,7 +3050,6 @@ export const useMainStore = defineStore('mainStore', () => {
         operations.value = [];
         events.value = [];
 
-
         // Clear workspace state
         currentWorkspaceId.value = null;
         workspaceRole.value = null;
@@ -3318,24 +3081,6 @@ export const useMainStore = defineStore('mainStore', () => {
         try {
             const { retailInd, realizationCat } = await ensureSystemEntities();
 
-            let inferredCompanyId = null;
-            if (projectId) {
-                const pIdStr = _toStr(projectId);
-                const relatedOp = allOperationsFlat.value.find(op =>
-                    op.type === 'income' &&
-                    _toStr(op.projectId) === pIdStr &&
-                    _idsMatch(op.counterpartyIndividualId, retailInd._id) &&
-                    op.companyId
-                );
-                if (relatedOp) {
-                    inferredCompanyId = _toStr(relatedOp.companyId);
-                }
-            }
-
-            if (!inferredCompanyId && companies.value.length > 0) {
-                inferredCompanyId = companies.value[0]._id;
-            }
-
             const opData = {
                 type: 'expense',
                 amount: -Math.abs(Number(amount)),
@@ -3343,17 +3088,12 @@ export const useMainStore = defineStore('mainStore', () => {
                 counterpartyIndividualId: retailInd._id,
                 categoryId: realizationCat._id,
                 projectId: projectId,
-                companyId: inferredCompanyId,
                 date: date,
                 description: 'Закрытие смены (Розница)'
             };
             await createEvent(opData);
         } catch (e) { throw e; }
     }
-
-
-
-
 
     const projectsWithRetailDebts = computed(() => {
         const retailId = retailIndividualId.value;
@@ -3401,12 +3141,9 @@ export const useMainStore = defineStore('mainStore', () => {
         }).sort((a, b) => new Date(b.date) - new Date(a.date));
     });
 
-
     function checkInsufficientFunds(accountId, expenseAmount) {
         const acc = accounts.value.find(a => _idsMatch(a._id, accountId));
         if (!acc) return null;
-
-        if (!acc.companyId) return null;
 
         const currentBal = (snapshot.value.accountBalances[acc._id] || 0) + (acc.initialBalance || 0);
 
@@ -3419,7 +3156,6 @@ export const useMainStore = defineStore('mainStore', () => {
         }
         return null;
     }
-
 
     function getBalanceAtDate(accountId, targetDate) {
         const acc = currentAccountBalances.value.find(a => _idsMatch(a._id, accountId));
@@ -3624,17 +3360,16 @@ export const useMainStore = defineStore('mainStore', () => {
         managerAccessibleAccountIds,
         userRole, isAdmin, isFullAccess, isTimelineOnly, canDelete, canEdit, canInvite,
 
-        currentAccountBalances, currentCompanyBalances, currentContractorBalances, currentProjectBalances, projectPnlBalances,
-        currentIndividualBalances, currentAccountOwnerIndividuals, currentTotalBalance, futureTotalBalance, currentCategoryBreakdowns,
+        currentAccountBalances,  currentContractorBalances, currentProjectBalances, projectPnlBalances,
+        currentIndividualBalances,  currentTotalBalance, futureTotalBalance, currentCategoryBreakdowns,
         currentTotalForPeriod, futureTotalForPeriod,
 
         dailyChartData: computed(() => useProjectionStore().dailyChartData),
 
-        futureAccountBalances, futureCompanyBalances, futureContractorBalances, futureProjectBalances,
-        futureIndividualBalances, futureAccountOwnerIndividuals,
+        futureAccountBalances,  futureContractorBalances, futureProjectBalances,
+        futureIndividualBalances, 
 
         currentCreditBalances, futureCreditBalances, creditCategoryId,
-
 
         getPrepaymentCategoryIds, getActCategoryIds,
 
@@ -3661,7 +3396,7 @@ export const useMainStore = defineStore('mainStore', () => {
 
         addOperation, deleteOperation, moveOperation, moveOperationsBatch,
         addAccount, addCompany, addContractor, addProject, addCategory,
-        addIndividual, deleteEntity, batchUpdateEntities, saveAccountOwners,
+        addIndividual, deleteEntity, batchUpdateEntities, 
         addCredit,
 
         computeTotalDaysForMode: (mode) => useProjectionStore().computeTotalDaysForMode(mode),
@@ -3697,7 +3432,6 @@ export const useMainStore = defineStore('mainStore', () => {
 
         getAllRelevantOps, allKnownOperations, _isOpVisible, reconcileChatOperation,
         checkInsufficientFunds, // 🟢 Export
-
 
         totalInitialBalance,
 

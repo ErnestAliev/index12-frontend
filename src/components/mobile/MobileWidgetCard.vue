@@ -49,7 +49,7 @@ const isListWidget = computed(() => {
 });
 
 const isBalanceWidget = computed(() => {
-    return ['accounts', 'companies'].includes(props.widgetKey);
+    return props.widgetKey === 'accounts';
 });
 
 const isSingleLineWidget = computed(() => {
@@ -192,7 +192,6 @@ const cardStyleClass = computed(() => {
   if (k === 'transfers') return 'style-dark-blue'; 
   if (k === 'individuals') return 'style-cyan'; 
   if (k === 'accounts') return 'style-blue-grey'; 
-  if (k === 'companies') return 'style-teal'; 
   if (k === 'projects') return 'style-pink'; 
   if (k === 'incomeList') return 'style-green'; 
   if (k === 'expenseList' || k === 'contractors') return 'style-red'; 

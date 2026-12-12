@@ -67,8 +67,8 @@ test('hidden accounts are excluded from all current and forecast widget calculat
   assert.deepEqual(store.futureExpenses.map(op => op._id), ['future-open']);
   assert.equal(store.currentTotalBalance, 900);
   assert.equal(store.futureTotalBalance, 700);
-  assert.equal(store.currentCompanyBalances[0].balance, 900);
-  assert.equal(store.futureCompanyBalances[0].balance, 700);
+
+
   for (const key of ['contractors', 'projects', 'categories', 'individuals']) {
     const row = widgets.getWidgetItems(key)[0];
     assert.equal(row.currentBalance, -100, key);
@@ -123,14 +123,7 @@ test('future transfers affect the visible account leg and the total consistently
   assert.equal(store.futureTransfers.length, 0);
 });
 
-test('an owner with open and hidden accounts keeps only the visible balances', () => {
-  const { store } = fixture();
-  store.accounts.forEach(account => { account.companyId = null; account.individualId = 'owner'; });
-  store.individuals.push({ _id: 'owner', name: 'Владелец' });
-  assert.equal(store.currentAccountOwnerIndividuals.length, 1);
-  assert.equal(store.currentAccountOwnerIndividuals[0].balance, 900);
-  assert.equal(store.futureAccountOwnerIndividuals[0].balance, 700);
-});
+
 
 test('mobile summaries use an empty filtered list without falling back to raw hidden operations', () => {
   const { store, widgets, op } = fixture();
@@ -217,10 +210,7 @@ test('linked routing can cross dates and multiple links without looping on cycli
   assert.deepEqual(store.futureExpenses.map(op => op._id), ['future-open']);
 });
 
-test('owner tooltips list only accounts participating in the calculation', () => {
-  const { widgets } = fixture();
-  assert.equal(widgets.getWidgetItems('companies')[0].linkTooltip, 'Счета: Рабочий');
-});
+
 
 
 test('subcategory detail uses the same visibility, fact/forecast and period filters as category totals', () => {
@@ -272,8 +262,8 @@ test('reason-free withdrawals debit the source once, including future balances a
   assert.equal(store.futureAccountBalances[0].balance, 880);
   assert.equal(store.currentTotalBalance, 950);
   assert.equal(store.futureTotalBalance, 880);
-  assert.equal(store.currentCompanyBalances[0].balance, 950);
-  assert.equal(store.futureCompanyBalances[0].balance, 880);
+
+
   assert.equal(store.currentExpenses.length, 0);
   assert.equal(store.futureExpenses.length, 0);
   assert.equal(store.currentTransfers[0]._id, 'draw-now');

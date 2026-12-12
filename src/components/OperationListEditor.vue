@@ -33,7 +33,7 @@ const itemToDelete = ref(null);
 
 const filters = ref({
   dateRange: { from: null, to: null },
-  owner: '',
+
   account: '',
   amount: '',
   contractorValue: '',
@@ -51,8 +51,7 @@ const individuals = computed(() => mainStore.individuals);
 // Опции для фильтра (оставляем для верхнего бара)
 const contractorOptions = computed(() => {
   const opts = [];
-  const myCompanyNames = new Set(mainStore.companies.map(c => c.name.trim().toLowerCase()));
-  const filteredContractors = mainStore.contractors.filter(c => !myCompanyNames.has(c.name.trim().toLowerCase()));
+  const filteredContractors = mainStore.contractors;
 
   if (filteredContractors.length > 0) {
       const group = { label: 'Юрлица / ИП', options: [] };
@@ -70,7 +69,7 @@ const contractorOptions = computed(() => {
       filteredIndividuals.forEach(i => group.options.push({ value: `ind_${i._id}`, label: i.name }));
       opts.push(group);
   }
-  opts.push({ label: 'Мои компании', options: mainStore.companies.map(company => ({ value: `company_${company._id}`, label: company.name })) });
+  opts.push({ label:'Другие кошельки', options:mainStore.accounts.map(wallet=>({value:`wallet_${wallet._id}`,label:wallet.name})) });
   return opts;
 });
 
@@ -84,20 +83,8 @@ const formatDateDisplay = (isoDateString) => {
 };
 
 // Получение имени владельца
-const getOwnerName = (ownerId) => {
-    if (!ownerId) return '-';
-    const [type, id] = ownerId.split('-');
-    if (type === 'company') {
-        const c = companies.value.find(x => x._id === id);
-        return c ? c.name : '-';
-    } else if (type === 'individual') {
-        const i = individuals.value.find(x => x._id === id);
-        return i ? i.name : '-';
-    }
-    return '-';
-};
 
-// Получение имени счета
+// Получение имени кошелька
 const getAccountName = (accId) => {
     const acc = accounts.value.find(a => a._id === accId);
     return acc ? acc.name : '-';
@@ -107,6 +94,7 @@ const getAccountName = (accId) => {
 const getContractorName = (contrValue) => {
     if (!contrValue) return '-';
     const [prefix, id] = contrValue.split('_');
+    if (prefix === 'wallet') return mainStore.accounts.find(wallet=>wallet._id===id)?.name || '-';
     if (prefix === 'company') {
         return mainStore.companies.find(company => company._id === id)?.name || '-';
     } else if (prefix === 'contr') {
@@ -138,7 +126,6 @@ const getProjectName = (projId) => {
     return p ? p.name : '-';
 };
 
-
 // --- ЛОГИКА ЗАГРУЗКИ ---
 
 const toInputDate = (dateVal) => {
@@ -148,11 +135,6 @@ const toInputDate = (dateVal) => {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-};
-const getOwnerId = (compId, indId) => {
-  if (compId) return typeof compId === 'object' ? `company-${compId._id}` : `company-${compId}`;
-  if (indId) return typeof indId === 'object' ? `individual-${indId._id}` : `individual-${indId}`;
-  return null;
 };
 
 const loadOperations = () => {
@@ -170,24 +152,12 @@ const loadOperations = () => {
   });
 
   localItems.value = targetOps.sort((a, b) => new Date(b.date) - new Date(a.date)).map(op => {
-      let cId = op.companyId;
-      let iId = op.individualId;
-
-      if (!cId && !iId && op.accountId) {
-          const accId = (typeof op.accountId === 'object') ? op.accountId._id : op.accountId;
-          const storeAccount = mainStore.accounts.find(a => a._id === accId);
-          if (storeAccount) {
-              cId = storeAccount.companyId;
-              iId = storeAccount.individualId;
-          }
-      }
-      const ownerId = getOwnerId(cId, iId);
-
       let contrVal = null;
       const contrId = op.contractorId?._id || op.contractorId;
       const indContrId = op.counterpartyIndividualId?._id || op.counterpartyIndividualId;
       const ownCompanyId = op.counterpartyCompanyId?._id || op.counterpartyCompanyId;
-      if (ownCompanyId) contrVal = `company_${ownCompanyId}`;
+      if (op.purchaseGroupId) contrVal = 'wallet_' + (op.type === 'expense' ? (op.toAccountId?._id || op.toAccountId) : (op.fromAccountId?._id || op.fromAccountId));
+      else if (ownCompanyId) contrVal = `company_${ownCompanyId}`;
       else if (contrId) contrVal = `contr_${contrId}`;
       else if (indContrId) contrVal = `ind_${indContrId}`;
 
@@ -205,7 +175,7 @@ const loadOperations = () => {
         amount: amount,
         amountFormatted: formatNumber(amount),
         accountId: op.accountId?._id || op.accountId,
-        ownerId: ownerId, 
+
         contractorValue: contrVal, 
         categoryId: op.categoryId?._id || op.categoryId,
         subcategoryId: op.subcategoryId?._id || op.subcategoryId,
@@ -231,7 +201,6 @@ const filteredItems = computed(() => {
 
     if (filters.value.amount && !String(item.amount).includes(filters.value.amount.replace(/\s/g, ''))) return false;
 
-    if (filters.value.owner && item.ownerId !== filters.value.owner) return false;
     if (filters.value.account && item.accountId !== filters.value.account) return false;
 
     if (filters.value.contractorValue && item.contractorValue !== filters.value.contractorValue) return false;
@@ -310,13 +279,13 @@ const exportToCSV = () => {
     }
 
     // CSV Header
-    const headers = ['Дата', 'Владелец', 'Счет', 'Сумма', 'Контрагент', 'Категория', 'Подкатегория', 'Проект'];
+    const headers = ['Дата', 'Кошелёк', 'Сумма', 'Контрагент', 'Категория', 'Подкатегория', 'Проект'];
     
     // CSV Rows
     const rows = filteredItems.value.map(item => {
         return [
             formatDateDisplay(item.date),
-            getOwnerName(item.ownerId),
+
             getAccountName(item.accountId),
             item.amountFormatted,
             getContractorName(item.contractorValue),
@@ -388,18 +357,13 @@ const copyToClipboard = async () => {
         const sign = props.type === 'income' ? '+' : '-';
         parts.push(`${sign}${item.amountFormatted} т`);
         
-        // Счет
+        // Кошелёк
         const accountName = getAccountName(item.accountId);
         if (accountName !== '-') {
             parts.push(accountName);
         }
         
         // Владелец
-        const ownerName = getOwnerName(item.ownerId);
-        if (ownerName !== '-') {
-            parts.push(ownerName);
-        }
-        
         // Контрагент
         const contractorName = getContractorName(item.contractorValue);
         if (contractorName !== '-') {
@@ -498,14 +462,7 @@ const showCopySuccess = ref(false);
       <div class="filters-row">
         <div class="filter-col col-date"><DateRangePicker v-model="filters.dateRange" placeholder="Период" /></div>
 
-        <div class="filter-col col-owner">
-            <select v-model="filters.owner" class="filter-input filter-select ui-select">
-                <option value="">Владелец</option>
-                <optgroup label="Компании"><option v-for="c in companies" :key="c._id" :value="`company-${c._id}`">{{ c.name }}</option></optgroup>
-                <optgroup label="Физлица"><option v-for="i in individuals" :key="i._id" :value="`individual-${i._id}`">{{ i.name }}</option></optgroup>
-            </select>
-        </div>
-        <div class="filter-col col-acc"><select v-model="filters.account" class="filter-input filter-select ui-select"><option value="">Счет</option><option v-for="a in accounts" :key="a._id" :value="a._id">{{ a.name }}</option></select></div>
+        <div class="filter-col col-acc"><select v-model="filters.account" class="filter-input filter-select ui-select"><option value="">Кошелёк</option><option v-for="a in accounts" :key="a._id" :value="a._id">{{ a.name }}</option></select></div>
 
         <div class="filter-col col-amount"><input type="text" v-model="filters.amount" class="filter-input" placeholder="Сумма" /></div>
 
@@ -529,11 +486,8 @@ const showCopySuccess = ref(false);
             </div>
 
             <!-- Владелец -->
-            <div class="col-owner">
-                <span class="text-cell" :title="getOwnerName(item.ownerId)">{{ getOwnerName(item.ownerId) }}</span>
-            </div>
 
-            <!-- Счет -->
+            <!-- Кошелёк -->
             <div class="col-acc">
                 <span class="text-cell" :title="getAccountName(item.accountId)">{{ getAccountName(item.accountId) }}</span>
             </div>

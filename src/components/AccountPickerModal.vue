@@ -123,7 +123,7 @@ const createAccount = async () => {
     }
   } catch (e) {
     console.error(e);
-    alert('Ошибка при создании счета: ' + e.message);
+    alert('Ошибка при создании кошелька: ' + e.message);
   } finally {
     isSavingNew.value = false;
   }
@@ -134,21 +134,21 @@ const createAccount = async () => {
   <div class="picker-overlay" @click.self="handleCancel">
     <div class="picker-content">
       
-      <h4>Выберите счета</h4>
+      <h4>Выберите кошельки</h4>
       
       <div v-if="hintText" class="picker-hint" v-html="hintText"></div>
       
       <!-- 🟢 Секция создания -->
       <div class="create-section">
         <button v-if="!isCreating" class="btn-add-new" @click="startCreation">
-          + Создать новый счет
+          + Создать кошелёк
         </button>
         
         <div v-else class="inline-create-row relative">
            <input 
              type="text" 
              v-model="newAccountName" 
-             placeholder="Название счета" 
+             placeholder="Название кошелька" 
              ref="newAccountInputRef" 
              class="create-input" 
              @keyup.enter="createAccount" 
@@ -178,7 +178,7 @@ const createAccount = async () => {
           <span class="account-name">{{ acc.name }}</span>
         </label>
         <div v-if="!allAccounts.length" class="account-item-empty">
-          Счетов пока нет.
+          Кошельков пока нет.
         </div>
       </div>
       

@@ -180,7 +180,6 @@ const localWidgets = computed({
 
 // Hidden widgets: widgets that exist but are NOT in dashboardLayout and NOT fixed widgets
 
-
 // ===============================
 // HTML5 DRAG-AND-DROP
 // ===============================
@@ -366,7 +365,6 @@ const swapWithNeighbor = (index, direction) => {
   mainStore.dashboardLayout = newLayout;
 };
 
-
 // ===============================
 // ===============================
 
@@ -424,35 +422,16 @@ const mergeBalances = (currentBalances, futureData, isDelta = false) => {
   return result.sort((a, b) => (a.order || 0) - (b.order || 0));
 };
 
-
 const mergedAccountBalances = computed(() => mergeBalances(mainStore.currentAccountBalances, mainStore.futureAccountBalances, false));
-const mergedCompanyBalances = computed(() => mergeBalances(mainStore.currentCompanyBalances, mainStore.futureCompanyBalances, false));
 
-const mergedContractorBalances = computed(() => {
-    const allMerged = mergeBalances(mainStore.currentContractorBalances, mainStore.futureContractorChanges, true);
-    const myCompanyNames = new Set(mainStore.companies.map(c => c.name.trim().toLowerCase()));
-    return allMerged.filter(contr => !myCompanyNames.has(contr.name.trim().toLowerCase()));
-});
+const mergedContractorBalances = computed(() => mergeBalances(mainStore.currentContractorBalances, mainStore.futureContractorChanges, true));
 
 const mergedProjectBalances = computed(() => {
     const list = Array.isArray(mainStore.projectPnlBalances) ? mainStore.projectPnlBalances : [];
     return [...list].sort((a, b) => (a.order || 0) - (b.order || 0));
 });
 
-const mergedIndividualBalances = computed(() => {
-    const allMerged = mergeBalances(mainStore.currentIndividualBalances, mainStore.futureIndividualChanges, true);
-    const accountMap = new Map();
-    mainStore.accounts.forEach(acc => {
-        if (acc.individualId) {
-            const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId;
-            if (iId) accountMap.set(iId, acc.name);
-        }
-    });
-    return allMerged.map(ind => ({
-        ...ind,
-        linkedAccountName: accountMap.get(ind._id) || null
-    }));
-});
+const mergedIndividualBalances = computed(() => mergeBalances(mainStore.currentIndividualBalances, mainStore.futureIndividualChanges, true));
 
 const mergedCategoryBalances = computed(() => {
     const allMerged = mergeBalances(mainStore.currentCategoryBalances, mainStore.futureCategoryChanges, true);
@@ -489,7 +468,6 @@ const onCategoryAdd = (widgetKey, index) => {
     if (widgetKey === 'incomeList') { isIncomePopupVisible.value = true; return; }
     if (widgetKey === 'expenseList') { isExpensePopupVisible.value = true; return; }
 
-    
     if (widgetKey.startsWith('cat_')) {
         const catId = widgetKey.replace('cat_', '');
         const category = mainStore.getCategoryById(catId);
@@ -515,7 +493,6 @@ const onCategoryEdit = (widgetKey) => {
     if (widgetKey === 'incomeList') { operationListEditorTitle.value = 'Редактировать доходы'; operationListEditorType.value = 'income'; isOperationListEditorVisible.value = true; return; }
     if (widgetKey === 'expenseList') { operationListEditorTitle.value = 'Редактировать расходы'; operationListEditorType.value = 'expense'; isOperationListEditorVisible.value = true; return; }
 
-    
     const catId = widgetKey.replace('cat_', '');
     const category = mainStore.getCategoryById(catId);
     if (category) {
@@ -579,9 +556,9 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
              
              <HeaderTotalCard
                 v-if="fullscreenWidgetKey === 'currentTotal'"
-                :title="'Всего на счетах\nна текущий момент'"
+                :title="'Всего на кошельках\nна текущий момент'"
                 :totalBalance="loggedCurrentTotal" 
-                :subtitlePrefix="`Сейчас на ${mainStore.currentAccountBalances.length} счетах`"
+                :subtitlePrefix="`Сейчас на ${mainStore.currentAccountBalances.length} кошельках`"
                 :subtitleDate="`до ${todayStr}`"
                 :widgetKey="fullscreenWidgetKey"
                 :widgetIndex="-1"
@@ -589,22 +566,12 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
              <HeaderBalanceCard
                 v-else-if="fullscreenWidgetKey === 'accounts'"
-                title="Счета/Кассы"
-                :items="mergedAccountBalances" emptyText="...счетов нет..."
+                title="Кошелёк"
+                :items="mergedAccountBalances" emptyText="...кошельков нет..."
                 :widgetKey="fullscreenWidgetKey" :widgetIndex="-1"
                 :isDeltaMode="false"
-                @add="openAddPopup('Новый счет', mainStore.addAccount, 'account')"
-                @edit="openEditPopup('Редактировать счета', mainStore.accounts, 'accounts')"
-             />
-
-             <HeaderBalanceCard
-                v-else-if="fullscreenWidgetKey === 'companies'"
-                title="Владельцы счетов"
-                :items="mergedCompanyBalances" emptyText="...владельцев нет..."
-                :widgetKey="fullscreenWidgetKey" :widgetIndex="-1"
-                :isDeltaMode="false"
-                @add="openAddPopup('Новая компания', mainStore.addCompany, 'company')"
-                @edit="openEditPopup('Редактировать компании', mainStore.companies, 'companies')"
+                @add="openAddPopup('Новый кошелёк', mainStore.addAccount, 'account')"
+                @edit="openEditPopup('Редактировать кошельки', mainStore.accounts, 'accounts')"
              />
 
              <HeaderBalanceCard
@@ -649,9 +616,9 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
              <HeaderTotalCard
                 v-else-if="fullscreenWidgetKey === 'futureTotal'"
-                :title="'Всего на счетах\nс учетом будущих'"
+                :title="'Всего на кошельках\nс учетом будущих'"
                 :totalBalance="loggedFutureTotal" 
-                :subtitlePrefix="`Будет на ${mainStore.futureAccountBalances.length} счетах`"
+                :subtitlePrefix="`Будет на ${mainStore.futureAccountBalances.length} кошельках`"
                 :subtitleDate="`до ${futureUntilStr}`"
                 :widgetKey="fullscreenWidgetKey"
                 :widgetIndex="-1"
@@ -695,9 +662,9 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
         <HeaderTotalCard
           v-else-if="widgetKey === 'currentTotal'"
-          :title="'Всего на счетах\nна текущий момент'"
+          :title="'Всего на кошельках\nна текущий момент'"
           :totalBalance="loggedCurrentTotal" 
-          :subtitlePrefix="`Сейчас на ${mainStore.currentAccountBalances.length} счетах`"
+          :subtitlePrefix="`Сейчас на ${mainStore.currentAccountBalances.length} кошельках`"
           :subtitleDate="`до ${todayStr}`"
           :widgetKey="widgetKey"
           :widgetIndex="index"
@@ -706,23 +673,12 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
         <HeaderBalanceCard
           v-else-if="widgetKey === 'accounts'"
-          title="Счета/Кассы"
-          :items="mergedAccountBalances" emptyText="...счетов нет..."
+          title="Кошелёк"
+          :items="mergedAccountBalances" emptyText="...кошельков нет..."
           :widgetKey="widgetKey" :widgetIndex="index"
           :isDeltaMode="false"
-          @add="openAddPopup('Новый счет', mainStore.addAccount, 'account')"
-          @edit="openEditPopup('Редактировать счета', mainStore.accounts, 'accounts')"
-          @open-menu="handleOpenMenu"
-        />
-
-        <HeaderBalanceCard
-          v-else-if="widgetKey === 'companies'"
-          title="Владельцы счетов"
-          :items="mergedCompanyBalances" emptyText="...владельцев нет..."
-          :widgetKey="widgetKey" :widgetIndex="index"
-          :isDeltaMode="false"
-          @add="openAddPopup('Новая компания', mainStore.addCompany, 'company')"
-          @edit="openEditPopup('Редактировать компании', mainStore.companies, 'companies')"
+          @add="openAddPopup('Новый кошелёк', mainStore.addAccount, 'account')"
+          @edit="openEditPopup('Редактировать кошельки', mainStore.accounts, 'accounts')"
           @open-menu="handleOpenMenu"
         />
 
@@ -772,9 +728,9 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
         <HeaderTotalCard
           v-else-if="widgetKey === 'futureTotal'"
-          :title="'Всего на счетах\nс учетом будущих'"
+          :title="'Всего на кошельках\nс учетом будущих'"
           :totalBalance="loggedFutureTotal" 
-          :subtitlePrefix="`Будет на ${mainStore.futureAccountBalances.length} счетах`"
+          :subtitlePrefix="`Будет на ${mainStore.futureAccountBalances.length} кошельках`"
           :subtitleDate="`до ${futureUntilStr}`"
           :widgetKey="widgetKey"
           :widgetIndex="index"
@@ -792,7 +748,6 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
         />
       </div>
   </div>
-
 
   <!-- Popups -->
   <EntityPopup 
@@ -814,7 +769,6 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
   <IncomePopup v-if="isIncomePopupVisible" :date="new Date()" :cellIndex="0" @close="isIncomePopupVisible = false" @save="handleOperationAdded" />
   <ExpensePopup v-if="isExpensePopupVisible" :date="new Date()" :cellIndex="0" @close="isExpensePopupVisible = false" @save="handleOperationAdded" />
 
-
 </template>
 
 <style scoped>
@@ -822,7 +776,6 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 .dashboard-card-wrapper { position: relative; display: flex; flex-direction: column; background-color: var(--widget-background); min-width: 0; min-height: 0; cursor: default; transition: background-color 0.2s; }
 .dashboard-card-wrapper[draggable="true"] { cursor: grab; }
 .dashboard-card-wrapper[draggable="true"]:active { cursor: grabbing; }
-
 
 .dashboard-card-wrapper.drop-target {
   outline: 2px solid var(--color-success, #4CAF50);
@@ -847,7 +800,6 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
   margin: 0 !important; 
   min-height: 0;
 }
-
 
 /* Disable pointer events when dragging to prevent interference */
 .dashboard-card-wrapper.dragging {
@@ -892,7 +844,6 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 .fullscreen-card-container :deep(.card-items-list),
 .fullscreen-card-container :deep(.card-item) { font-size: 16px !important; line-height: 1.6 !important; }
 .fullscreen-card-container :deep(.card-total-balance) { font-size: var(--appearance-widgets-balanceSize, 48px) !important; }
-
 
 /* 🟢 DEFAULT 6x1 LOGIC (Desktop > 1400px) */
 .dashboard-card-wrapper:nth-child(6n) { border-right: none !important; }

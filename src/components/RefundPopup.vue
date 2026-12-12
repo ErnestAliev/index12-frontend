@@ -10,7 +10,7 @@ import ConfirmationPopup from './ConfirmationPopup.vue';
  * * ВЕРСИЯ: 1.3
  * * ДАТА: 2025-12-05
  * * ИЗМЕНЕНИЯ:
- * 1. (UI) Добавлены тултипы для счетов (показывают владельца).
+ * 1. (UI) Добавлены тултипы для кошельков (показывают владельца).
  */
 
 const props = defineProps({
@@ -28,7 +28,6 @@ const isSaving = ref(false);
 
 // Поля выбора
 const selectedAccountId = ref(null);
-const selectedOwner = ref(null);
 const selectedContractorValue = ref(null); 
 const selectedProjectId = ref(null);
 const selectedCategoryId = ref(null); 
@@ -42,19 +41,6 @@ const title = computed(() => isEditMode.value ? 'Редактирование в
 const btnText = computed(() => isEditMode.value ? 'Сохранить' : 'Подтвердить возврат');
 
 // 🟢 1. Хелпер для названия владельца (для Tooltip)
-const getOwnerName = (acc) => {
-    if (acc.companyId) {
-        const cId = (typeof acc.companyId === 'object') ? acc.companyId._id : acc.companyId;
-        const c = mainStore.companies.find(comp => comp._id === cId);
-        return c ? `Компания: ${c.name}` : 'Компания';
-    }
-    if (acc.individualId) {
-        const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId;
-        const i = mainStore.individuals.find(ind => ind._id === iId);
-        return i ? `Физлицо: ${i.name}` : 'Физлицо';
-    }
-    return 'Нет привязки';
-};
 
 // --- ОПЦИИ СЕЛЕКТОВ ---
 const accountOptions = computed(() => {
@@ -62,47 +48,20 @@ const accountOptions = computed(() => {
     value: acc._id,
     label: acc.name,
     rightText: `${formatNumber(Math.abs(acc.balance))} ₸`,
-    tooltip: getOwnerName(acc), // 🟢 Добавлена подсказка
-  }));
-});
 
-const ownerOptions = computed(() => {
-  const opts = [];
-  if (mainStore.currentCompanyBalances.length) {
-      opts.push({ label: 'Компании', isHeader: true });
-      mainStore.currentCompanyBalances.forEach(c => { 
-          opts.push({ value: `company-${c._id}`, label: c.name, rightText: `${formatNumber(Math.abs(c.balance || 0))} ₸` }); 
-      });
-  }
-  if (mainStore.currentIndividualBalances.length) {
-      opts.push({ label: 'Физлица', isHeader: true });
-      mainStore.currentIndividualBalances.forEach(i => { 
-          if (i._id === mainStore.retailIndividualId) return;
-          opts.push({ value: `individual-${i._id}`, label: i.name, rightText: `${formatNumber(Math.abs(i.balance || 0))} ₸` }); 
-      });
-  }
-  return opts;
+  }));
 });
 
 const contractorOptions = computed(() => {
   const opts = [];
-  const myCompanyNames = new Set(mainStore.companies.map(c => c.name.trim().toLowerCase()));
-  const filteredContractors = mainStore.contractors.filter(c => !myCompanyNames.has(c.name.trim().toLowerCase()));
+  const filteredContractors = mainStore.contractors;
   
   if (filteredContractors.length > 0) {
       opts.push({ label: 'Контрагенты', isHeader: true });
       filteredContractors.forEach(c => opts.push({ value: `contr_${c._id}`, label: c.name }));
   }
 
-  const ownerIds = new Set();
-  mainStore.accounts.forEach(acc => {
-      if (acc.individualId) {
-          const iId = (typeof acc.individualId === 'object') ? acc.individualId._id : acc.individualId;
-          ownerIds.add(iId);
-      }
-  });
-  const filteredIndividuals = mainStore.individuals.filter(i => !ownerIds.has(i._id));
-  
+  const filteredIndividuals = mainStore.individuals;
   if (filteredIndividuals.length > 0) {
       opts.push({ label: 'Физлица', isHeader: true });
       filteredIndividuals.forEach(i => opts.push({ value: `ind_${i._id}`, label: i.name }));
@@ -121,29 +80,12 @@ const onAmountInput = (e) => {
   formattedAmount.value = formatNumber(Number(raw));
 };
 
-const handleAccountChange = (accId) => {
-  const account = mainStore.accounts.find(a => a._id === accId);
-  if (account) {
-    if (account.companyId) { 
-        const cId = (typeof account.companyId === 'object') ? account.companyId._id : account.companyId; 
-        selectedOwner.value = `company-${cId}`; 
-    } else if (account.individualId) { 
-        const iId = (typeof account.individualId === 'object') ? account.individualId._id : account.individualId; 
-        selectedOwner.value = `individual-${iId}`; 
-    }
-  }
-};
-
 const handleSave = async () => {
-    if (amount.value <= 0 || !selectedAccountId.value || !selectedOwner.value || !selectedContractorValue.value) {
-        alert('Заполните все обязательные поля (Сумма, Счет, Владелец, Контрагент)');
+    if (amount.value <= 0 || !selectedAccountId.value || !selectedContractorValue.value) {
+        alert('Заполните все обязательные поля (Сумма, Кошелёк, Контрагент)');
         return;
     }
     isSaving.value = true;
-
-    let companyId = null, individualId = null;
-    const [ownerType, ownerId] = selectedOwner.value.split('-');
-    if (ownerType === 'company') companyId = ownerId; else individualId = ownerId;
 
     let contractorId = null, counterpartyIndividualId = null;
     const [contrType, contrId] = selectedContractorValue.value.split('_');
@@ -162,7 +104,6 @@ const handleSave = async () => {
         amount: -Math.abs(amount.value),
         date: new Date(dateValue.value),
         accountId: selectedAccountId.value,
-        companyId, individualId,
         contractorId, counterpartyIndividualId,
         categoryId: catId,
         projectId: selectedProjectId.value || null,
@@ -198,9 +139,6 @@ onMounted(async () => {
         dateValue.value = new Date(op.date).toISOString().slice(0, 10);
         selectedAccountId.value = op.accountId?._id || op.accountId;
         selectedProjectId.value = op.projectId?._id || op.projectId;
-        
-        if (op.companyId) selectedOwner.value = `company-${op.companyId._id || op.companyId}`;
-        else if (op.individualId) selectedOwner.value = `individual-${op.individualId._id || op.individualId}`;
 
         if (op.contractorId) selectedContractorValue.value = `contr_${op.contractorId._id || op.contractorId}`;
         else if (op.counterpartyIndividualId) selectedContractorValue.value = `ind_${op.counterpartyIndividualId._id || op.counterpartyIndividualId}`;
@@ -234,18 +172,8 @@ onMounted(async () => {
       <BaseSelect
           v-model="selectedAccountId"
           :options="accountOptions"
-          label="Со счета"
-          placeholder="Выберите счет"
-          class="input-spacing"
-          @change="handleAccountChange"
-      />
-
-      <!-- ВЛАДЕЛЕЦ -->
-      <BaseSelect
-          v-model="selectedOwner"
-          :options="ownerOptions"
-          label="От кого (Владелец)"
-          placeholder="Владелец счета"
+          label="Из кошелька"
+          placeholder="Выберите кошелёк"
           class="input-spacing"
       />
 

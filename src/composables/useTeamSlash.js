@@ -4,8 +4,7 @@ import { taskDate } from '@/utils/teamTasks';
 import { teamTaskUrl } from '@/utils/teamDestination';
 
 const groups = [
-  { id: 'accounts', label: 'Счета', icon: 'wallet', finance: true },
-  { id: 'owners', label: 'Владельцы счетов', icon: 'people', finance: true },
+  { id: 'accounts', label: 'Кошельки', icon: 'wallet', finance: true },
   { id: 'parties', label: 'Контрагенты', icon: 'people', finance: true },
   { id: 'projects', label: 'Проекты', icon: 'folder' },
   { id: 'categories', label: 'Категории', icon: 'grid', finance: true },
@@ -87,12 +86,9 @@ export function useTeamSlash({ field, text, setText, mention = () => {}, enabled
   }
   const entities = computed(() => {
     const data = finance.value || {}, result = [];
-    const owners = new Map([...(data.companies || []), ...(data.individuals || [])].map(row => [id(row), row.name]));
-    const ownerIds = new Set((data.accounts || []).flatMap(row => [id(row.companyId), id(row.individualId)]).filter(Boolean));
     const add = (kind, row, detail = '', extra = '') => result.push({ key: `${kind}:${row.fileId || row._id}`, kind, name: row.name, detail, search: `${row.name} ${extra}`, value: row, icon: groups.find(group => group.id === kind).icon });
     if (canFinance.value) {
-      for (const row of data.accounts || []) { const name = owners.get(id(row.companyId)) || owners.get(id(row.individualId)) || ''; add('accounts', row, name, name); }
-      for (const row of [...(data.companies || []), ...(data.individuals || [])]) if (ownerIds.has(id(row))) add('owners', row, 'Владелец счёта');
+      for (const row of data.accounts || []) add('accounts', row);
       for (const row of data.contractors || []) add('parties', row, 'Контрагент');
       for (const row of data.individuals || []) add('parties', row, 'Физлицо');
       for (const row of data.categories || []) add('categories', row, ({ income: 'Доход', expense: 'Расход' })[row.type] || 'Категория');
@@ -151,7 +147,7 @@ export function useTeamSlash({ field, text, setText, mention = () => {}, enabled
         inserted = `${label}: [${item.name.replace(/[\\\[\]]/g, '\\$&').replace(/[\r\n]/g, ' ')}](${url.href}) `;
       } else inserted = `${label}: ${item.name} `;
     } else {
-      const label = ({ accounts: 'Счёт', owners: 'Владелец счёта', parties: 'Контрагент', projects: 'Проект', categories: 'Категория', subcategories: 'Подкатегория' })[item.kind];
+      const label = ({ accounts: 'Кошелёк', parties: 'Контрагент', projects: 'Проект', categories: 'Категория', subcategories: 'Подкатегория' })[item.kind];
       inserted = `${label ? label + ': ' : ''}${item.name} `;
     }
     if (item.kind === 'parties') {

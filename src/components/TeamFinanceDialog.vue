@@ -12,7 +12,6 @@ import { isSystemWithdrawal } from "@/utils/transferLabels";
 import { operationStoreKey } from "@/composables/useOperationStore";
 import { useInputModality } from "@/composables/useInputModality";
 import { teamApi, teamError, useTeamChatStore } from "@/stores/teamChatStore";
-import { getAccountOwnerKey } from "@/utils/accountOwnership";
 import IncomePopup from "./IncomePopup.vue";
 import ExpensePopup from "./ExpensePopup.vue";
 import TransferPopup from "./TransferPopup.vue";
@@ -89,27 +88,9 @@ const store = reactive({
   get currentAccountBalances() {
     return this.accounts;
   },
-  get currentCompanyBalances() {
-    return this.companies;
-  },
-  get currentIndividualBalances() {
-    const ids = new Set(this.accounts.map((a) => String(a.individualId || "")));
-    return this.individuals.filter((row) => ids.has(String(row._id)));
-  },
-  validateTransaction: () => ({ isValid: true }),
-  _isEffectivelyPastOrToday: (day) =>
-    new Date(day).setHours(0, 0, 0, 0) <= new Date().setHours(0, 0, 0, 0),
-  async saveAccountOwners(links) {
-    for (const link of links) {
-      const account = store.accounts.find((row) => row._id === link.accountId);
-      if (
-        !account ||
-        getAccountOwnerKey(account, store.companies, store.individuals) !==
-          link.ownerKey
-      )
-        throw new Error("Владелец счёта изменился. Откройте форму заново");
-    }
-  },
+  get currentIndividualBalances() { return this.individuals; },
+  validateTransaction: () => ({ isValid:true }),
+  _isEffectivelyPastOrToday: day => new Date(day).setHours(0,0,0,0) <= new Date().setHours(0,0,0,0),
 });
 provide(operationStoreKey, ownerEditor ? main : store);
 let active = true,
@@ -174,16 +155,6 @@ async function submit(payload) {
   try {
     if (props.messageId || props.operationId) {
       checkOwner();
-      if (operationType.value === "income") {
-        const ownerKey = payload.companyId
-          ? `company-${payload.companyId}`
-          : payload.individualId
-            ? `individual-${payload.individualId}`
-            : null;
-        await main.saveAccountOwners([
-          { accountId: payload.accountId, ownerKey },
-        ]);
-      }
       const data =
         operationType.value === "transfer"
           ? {

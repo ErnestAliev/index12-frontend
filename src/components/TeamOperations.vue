@@ -17,7 +17,7 @@ const scope = computed(() => `${chat.me?.workspaceId || ''}:${chat.me?.actorId |
 const canReadAll = computed(() => chat.me?.owner === true || chat.me?.role === 'director');
 const types = { income:'Доход', expense:'Расход', transfer:'Перевод' };
 const field = (row, label) => row.financeOperation.rows.find(item => item.label === label)?.value || '';
-const detail = row => row.financeOperation.type === 'transfer' ? [field(row,'Счёт списания'),field(row,'Счёт зачисления')].filter(Boolean).join(' → ') || 'Перевод' : [field(row,'Категория'),field(row,'Подкатегория')].filter(Boolean).join(' → ') || row.financeOperation.description || types[row.financeOperation.type];
+const detail = row => row.financeOperation.type === 'transfer' ? [field(row,'Кошелёк списания'),field(row,'Кошелёк зачисления')].filter(Boolean).join(' → ') || 'Перевод' : [field(row,'Категория'),field(row,'Подкатегория')].filter(Boolean).join(' → ') || row.financeOperation.description || types[row.financeOperation.type];
 const compactMoney = row => `${row.financeOperation.type === 'income' ? '+' : row.financeOperation.type === 'expense' ? '−' : ''}${new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1}).format(Math.abs(row.financeOperation.amount))} ₸`;
 const fullMoney = row => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(row.financeOperation.amount)+' ₸';
 const day = value => value?.split('-').reverse().join('.') || '—';
@@ -94,7 +94,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
       <label>План / факт<select v-model="filters.phase" class="ui-select"><option value="">План и факт</option><option value="plan">План</option><option value="fact">Факт</option></select></label>
       <label>Проект<select v-model="filters.projectId" class="ui-select"><option value="">Все проекты</option><option value="__none__">Без проекта</option><option v-for="item in facets.projects" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
       <label v-if="canReadAll">Кто создал<select v-model="filters.person" class="ui-select"><option value="">Все сотрудники</option><option v-for="item in facets.people" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
-      <label>Счёт<select v-model="filters.accountId" class="ui-select"><option value="">Все счета</option><option v-for="item in facets.accounts" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
+      <label>Кошелёк<select v-model="filters.accountId" class="ui-select"><option value="">Все кошельки</option><option v-for="item in facets.accounts" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
       <label>Контрагент<select v-model="filters.party" class="ui-select"><option value="">Все контрагенты</option><option v-for="item in facets.parties" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
       <label>Категория<select v-model="filters.categoryId" class="ui-select"><option value="">Все категории</option><option v-for="item in facets.categories" :key="item._id" :value="item._id">{{ item.name }}</option></select></label>
       <div class="operation-period"><label>С даты<input v-model="filters.from" type="date" /></label><label>По дату<input v-model="filters.to" type="date" /></label></div>

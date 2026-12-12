@@ -38,7 +38,7 @@ const filters = ref({
   project: [],
   account: [],
   contractor: [],
-  owner: [],
+
   status: []
 });
 
@@ -49,7 +49,6 @@ const MULTI_FILTER_FIELDS = new Set([
   'project',
   'account',
   'contractor',
-  'owner',
   'status'
 ]);
 
@@ -60,18 +59,14 @@ const TABLE_COLUMNS = Object.freeze([
   'Подкатегория',
   'Проект',
   'Сумма',
-  'Счет',
+  'Кошелёк',
   'Контрагент',
-  'Компания/Физлицо',
   'Статус'
 ]);
-
 
 const closeModal = () => {
   emit('close');
 };
-
-
 
 const normalizeString = (value) => String(value || '').trim();
 const normalizeNameKey = (value) => normalizeString(value).toLowerCase();
@@ -122,20 +117,6 @@ const extractId = (entityOrId) => {
     return String(entityOrId._id || entityOrId.id || '');
   }
   return String(entityOrId);
-};
-
-const toOwnerKey = (companyId, individualId) => {
-  if (companyId) return `company-${companyId}`;
-  if (individualId) return `individual-${individualId}`;
-  return '';
-};
-
-const parseOwnerKey = (ownerKey) => {
-  const value = normalizeString(ownerKey);
-  if (!value) return { companyId: null, individualId: null };
-  if (value.startsWith('company-')) return { companyId: value.slice(8), individualId: null };
-  if (value.startsWith('individual-')) return { companyId: null, individualId: value.slice(11) };
-  return { companyId: null, individualId: null };
 };
 
 const toCounterpartyKey = (contractorId, individualId) => {
@@ -278,7 +259,7 @@ const buildAccountFilterMeta = (op, fallbackLabel = '') => {
       if (!entriesByValue.has(id)) {
         entriesByValue.set(id, {
           value: id,
-          label: label || fallback || 'Счет',
+          label: label || fallback || 'Кошелёк',
           entityPath: 'accounts',
           entityId: id
         });
@@ -295,7 +276,7 @@ const buildAccountFilterMeta = (op, fallbackLabel = '') => {
   pushAccount(op?.toAccountId);
 
   if (entriesByValue.size === 0) {
-    const label = normalizeString(fallbackLabel || 'Без счета');
+    const label = normalizeString(fallbackLabel || 'Без кошелька');
     if (label) {
       tokens.add(label);
       entriesByValue.set(`label:${label}`, {
@@ -324,15 +305,12 @@ const buildOperationRow = (op) => {
   const categoryName = resolveEntityName(op?.categoryId, mainStore.categories, categoryFallback);
   const projectName = mainStore.getOperationProjectName(op);
 
-  let accountName = resolveEntityName(op?.accountId, mainStore.accounts, 'Без счета');
-  let ownerName =
-    resolveEntityName(op?.companyId, mainStore.companies) ||
-    resolveEntityName(op?.individualId, mainStore.individuals, 'Без компании/физлица');
+  let accountName = resolveEntityName(op?.accountId, mainStore.accounts, 'Без кошелька');
 
   if (typeLabel === 'Перевод') {
     const labels = transferLabels(op, mainStore);
     accountName = labels.routeLabel;
-    ownerName = `${labels.fromOwnerName || 'Не указан'} → ${labels.toOwnerName || 'Не указан'}`;
+
   }
 
   const contractorName =
@@ -369,12 +347,11 @@ const buildOperationRow = (op) => {
       amount: amountForDisplay ? String(Math.abs(amountForDisplay)) : '',
       accountId: extractId(op?.accountId),
       counterpartyKey: toCounterpartyKey(extractId(op?.contractorId), extractId(op?.counterpartyIndividualId)),
-      ownerKey: toOwnerKey(extractId(op?.companyId), extractId(op?.individualId)),
+
       status: statusLabel,
       fromAccountId: extractId(op?.fromAccountId),
       toAccountId: extractId(op?.toAccountId),
-      fromOwnerKey: toOwnerKey(extractId(op?.fromCompanyId), extractId(op?.fromIndividualId)),
-      toOwnerKey: toOwnerKey(extractId(op?.toCompanyId), extractId(op?.toIndividualId))
+
     },
     values: {
       'Дата': formatDate(op?.date),
@@ -384,9 +361,9 @@ const buildOperationRow = (op) => {
       'Детализация категории': mainStore.getOperationCategoryLabel(op),
       'Проект': projectName,
       'Сумма': formatAmount(amountForDisplay),
-      'Счет': accountName,
+      'Кошелёк': accountName,
       'Контрагент': contractorName,
-      'Компания/Физлицо': ownerName,
+
       'Статус': statusLabel
     }
   };
@@ -437,12 +414,11 @@ const normalizedDraftSnapshot = (draft) => ({
   amount: parseAmountInput(draft?.amount),
   accountId: normalizeString(draft?.accountId),
   counterpartyKey: normalizeString(draft?.counterpartyKey),
-  ownerKey: normalizeString(draft?.ownerKey),
+
   status: normalizeString(draft?.status),
   fromAccountId: normalizeString(draft?.fromAccountId),
   toAccountId: normalizeString(draft?.toAccountId),
-  fromOwnerKey: normalizeString(draft?.fromOwnerKey),
-  toOwnerKey: normalizeString(draft?.toOwnerKey)
+
 });
 
 const isRowChanged = (rowId) => {
@@ -503,7 +479,7 @@ const filterOptions = computed(() => {
   const project = new Set();
   const account = new Set();
   const contractor = new Set();
-  const owner = new Set();
+
   const status = new Set();
 
   source.forEach((row) => {
@@ -511,9 +487,9 @@ const filterOptions = computed(() => {
     if (row.values['Категория']) category.add(row.values['Категория']);
     subcategory.add(row.values['Подкатегория']);
     if (row.values['Проект']) project.add(row.values['Проект']);
-    if (row.values['Счет']) account.add(row.values['Счет']);
+    if (row.values['Кошелёк']) account.add(row.values['Кошелёк']);
     if (row.values['Контрагент']) contractor.add(row.values['Контрагент']);
-    if (row.values['Компания/Физлицо']) owner.add(row.values['Компания/Физлицо']);
+
     if (row.values['Статус']) status.add(row.values['Статус']);
   });
 
@@ -524,31 +500,15 @@ const filterOptions = computed(() => {
     project: toSortedList(project),
     account: toSortedList(account),
     contractor: toSortedList(contractor),
-    owner: toSortedList(owner),
+
     status: toSortedList(status)
   };
-});
-
-const ownerOptions = computed(() => {
-  const companyOpts = (mainStore.companies || []).map((item) => ({
-    value: `company-${item._id}`,
-    label: item.name || 'Компания',
-    entityPath: 'companies',
-    entityId: String(item._id)
-  }));
-  const individualOpts = (mainStore.individuals || []).map((item) => ({
-    value: `individual-${item._id}`,
-    label: item.name || 'Физлицо',
-    entityPath: 'individuals',
-    entityId: String(item._id)
-  }));
-  return [...companyOpts, ...individualOpts];
 });
 
 const accountOptions = computed(() =>
   (mainStore.accounts || []).map((item) => ({
     value: String(item._id),
-    label: item.name || 'Счет',
+    label: item.name || 'Кошелёк',
     entityPath: 'accounts',
     entityId: String(item._id)
   }))
@@ -673,14 +633,6 @@ const contractorFilterOptions = computed(() =>
   (filterOptions.value.contractor || []).map((label) =>
     mapFilterOptionWithRename(label, [
       { path: 'contractors', list: mainStore.contractors },
-      { path: 'individuals', list: mainStore.individuals }
-    ]))
-);
-
-const ownerFilterOptions = computed(() =>
-  (filterOptions.value.owner || []).map((label) =>
-    mapFilterOptionWithRename(label, [
-      { path: 'companies', list: mainStore.companies },
       { path: 'individuals', list: mainStore.individuals }
     ]))
 );
@@ -921,9 +873,9 @@ const syncFiltersAfterRename = ({ entityPath, oldName, newName }) => {
   if (entityPath === 'projects') replaceFilterValue('project', safeOld, safeNew);
   if (entityPath === 'accounts') replaceFilterValue('account', safeOld, safeNew);
   if (entityPath === 'contractors') replaceFilterValue('contractor', safeOld, safeNew);
-  if (entityPath === 'companies') replaceFilterValue('owner', safeOld, safeNew);
+
   if (entityPath === 'individuals') {
-    replaceFilterValue('owner', safeOld, safeNew);
+
     replaceFilterValue('contractor', safeOld, safeNew);
   }
 };
@@ -936,9 +888,9 @@ const syncFiltersAfterDelete = ({ entityPath, deletedName }) => {
   if (entityPath === 'projects') removeFilterValue('project', safeDeletedName);
   if (entityPath === 'accounts') removeFilterValue('account', safeDeletedName);
   if (entityPath === 'contractors') removeFilterValue('contractor', safeDeletedName);
-  if (entityPath === 'companies') removeFilterValue('owner', safeDeletedName);
+
   if (entityPath === 'individuals') {
-    removeFilterValue('owner', safeDeletedName);
+
     removeFilterValue('contractor', safeDeletedName);
   }
 };
@@ -1130,7 +1082,7 @@ const buildOperationPayload = (row, draft) => {
   const fallbackDate = toDateInputValue(row?.source?.date);
   const finalDate = adjustedDate || fallbackDate || getTodayIso();
   const amount = parseAmountInput(draft.amount);
-  const owner = parseOwnerKey(draft.ownerKey);
+
   const counterparty = parseCounterpartyKey(draft.counterpartyKey);
   const typeMeta = typeLabelToPayload(draft.type || row.type);
 
@@ -1139,8 +1091,7 @@ const buildOperationPayload = (row, draft) => {
     amount,
     type: typeMeta.type,
     accountId: normalizeString(draft.accountId) || null,
-    companyId: owner.companyId || null,
-    individualId: owner.individualId || null,
+
     contractorId: counterparty.contractorId || null,
     counterpartyIndividualId: counterparty.counterpartyIndividualId || null,
     categoryId: normalizeString(draft.categoryId) || null,
@@ -1158,8 +1109,6 @@ const buildTransferPayload = (row, draft) => {
   const amount = parseAmountInput(draft.amount);
   const selectedType = normalizeString(draft.type || row.type);
   const isWithdrawal = selectedType === 'Вывод средств';
-  const fromOwner = parseOwnerKey(draft.fromOwnerKey);
-  const toOwner = parseOwnerKey(draft.toOwnerKey);
 
   return {
     date: `${finalDate}T00:00:00`,
@@ -1169,10 +1118,7 @@ const buildTransferPayload = (row, draft) => {
     subcategoryId: normalizeString(draft.subcategoryId) || null,
     fromAccountId: normalizeString(draft.fromAccountId) || extractId(row?.source?.fromAccountId) || null,
     toAccountId: isWithdrawal ? null : (normalizeString(draft.toAccountId) || extractId(row?.source?.toAccountId) || null),
-    fromCompanyId: fromOwner.companyId || null,
-    fromIndividualId: fromOwner.individualId || null,
-    toCompanyId: isWithdrawal ? null : (toOwner.companyId || null),
-    toIndividualId: isWithdrawal ? null : (toOwner.individualId || null),
+
     transferPurpose: isWithdrawal ? 'withdrawal' : (isSystemWithdrawal(row?.source) ? 'internal' : row?.source?.transferPurpose || 'internal'),
     transferReason: isWithdrawal || isSystemWithdrawal(row?.source) ? null : (row?.source?.transferReason || null),
     description: row?.source?.description || '',
@@ -1266,7 +1212,7 @@ const filteredOperations = computed(() => {
   const projectFilter = getFilterFieldValues('project');
   const accountFilter = getFilterFieldValues('account');
   const contractorFilter = getFilterFieldValues('contractor');
-  const ownerFilter = getFilterFieldValues('owner');
+
   const statusFilter = getFilterFieldValues('status');
 
   return operations.value.filter((row) => {
@@ -1283,7 +1229,7 @@ const filteredOperations = computed(() => {
       if (!accountFilter.some((value) => rowAccountTokens.includes(value))) return false;
     }
     if (contractorFilter.length > 0 && !contractorFilter.includes(row.values['Контрагент'])) return false;
-    if (ownerFilter.length > 0 && !ownerFilter.includes(row.values['Компания/Физлицо'])) return false;
+
     if (statusFilter.length > 0 && !statusFilter.includes(row.values['Статус'])) return false;
 
     return true;
@@ -1375,7 +1321,7 @@ const copyToClipboard = async () => {
 
   filteredOperations.value.forEach((row, index) => {
     lines.push(
-      `${index + 1}. ${row.values['Дата']} | ${row.values['Тип']} | ${row.values['Сумма']} | ${row.values['Счет']} | ${row.values['Контрагент']} | ${row.values['Компания/Физлицо']} | ${row.values['Категория']} | ${row.values['Проект']} | ${row.values['Статус']}`
+      `${index + 1}. ${row.values['Дата']} | ${row.values['Тип']} | ${row.values['Сумма']} | ${row.values['Кошелёк']} | ${row.values['Контрагент']} | ${row.values['Компания/Физлицо']} | ${row.values['Категория']} | ${row.values['Проект']} | ${row.values['Статус']}`
     );
   });
 
@@ -1555,7 +1501,7 @@ onBeforeUnmount(() => {
                 class="header-eye-btn icon-only header-hover-tip"
                 @click="mainStore.toggleOpenVisibility()"
                 :class="{ active: showOpenActive }"
-                :data-tooltip="showOpenActive ? 'Отключить открытые счета' : 'Включить открытые счета'"
+                :data-tooltip="showOpenActive ? 'Отключить открытые кошельки' : 'Включить открытые кошельки'"
               >
                 <svg v-if="openEyeIcon === 'eye'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
@@ -1571,7 +1517,7 @@ onBeforeUnmount(() => {
                 class="header-eye-btn icon-only header-hover-tip"
                 @click="mainStore.toggleHiddenVisibility()"
                 :class="{ active: showHiddenActive }"
-                :data-tooltip="showHiddenActive ? 'Отключить скрытые счета' : 'Включить скрытые счета'"
+                :data-tooltip="showHiddenActive ? 'Отключить скрытые кошельки' : 'Включить скрытые кошельки'"
               >
                 <svg v-if="hiddenEyeIcon === 'eye'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
@@ -1621,7 +1567,6 @@ onBeforeUnmount(() => {
                 <col class="col-amount" />
                 <col class="col-account" />
                 <col class="col-contractor" />
-                <col class="col-owner" />
                 <col class="col-status" />
               </colgroup>
               <thead>
@@ -1859,7 +1804,7 @@ onBeforeUnmount(() => {
                         @click.stop="toggleInlineDropdown('filter-account')"
                       >
                         <span class="inline-select-trigger-text">
-                          {{ getFilterTriggerLabel('account', accountFilterOptions, 'Счет') }}
+                          {{ getFilterTriggerLabel('account', accountFilterOptions, 'Кошелёк') }}
                         </span>
                         <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
                       </button>
@@ -2001,87 +1946,6 @@ onBeforeUnmount(() => {
                               class="inline-icon-btn delete"
                               :disabled="!canInlineDeleteOption(opt)"
                               @click.stop="requestInlineDelete('filter-contractor', opt)"
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="3 6 5 6 21 6"></polyline>
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                              </svg>
-                            </button>
-                          </template>
-                        </div>
-                      </div>
-                    </div>
-                  </th>
-
-                  <th>
-                    <div class="inline-entity-select header-inline-select">
-                      <button
-                        type="button"
-                        class="inline-select-trigger header-filter-control"
-                        @click.stop="toggleInlineDropdown('filter-owner')"
-                      >
-                        <span class="inline-select-trigger-text">
-                          {{ getFilterTriggerLabel('owner', ownerFilterOptions, 'Компания/Физлицо') }}
-                        </span>
-                        <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
-                      </button>
-                      <div
-                        v-if="isInlineDropdownOpen('filter-owner')"
-                        class="inline-select-menu"
-                        :style="getHeaderMenuStyle(ownerFilterOptions)"
-                        @click.stop
-                      >
-                        <div class="inline-select-search-row">
-                          <input
-                            :value="getInlineSearchValue('filter-owner')"
-                            class="inline-select-search-input"
-                            type="text"
-                            placeholder="Поиск..."
-                            @input="setInlineSearchValue('filter-owner', $event.target.value)"
-                            @keydown.stop
-                          />
-                        </div>
-                        <button type="button" class="inline-select-option inline-select-meta-option" @click="clearFilterField('owner')">
-                          Все
-                        </button>
-                        <div v-for="opt in getFilteredInlineOptions('filter-owner', ownerFilterOptions)" :key="`filter-owner-${opt.value}`" class="inline-select-row">
-                          <template v-if="isInlineRenameActive('filter-owner', opt.value)">
-                            <input
-                              ref="inlineRenameInputRef"
-                              v-model="inlineRenameState.draftName"
-                              class="inline-rename-input"
-                              type="text"
-                              @keydown.enter.prevent="confirmInlineRename"
-                              @keydown.esc.prevent="cancelInlineRename"
-                            />
-                            <button type="button" class="inline-icon-btn confirm" :disabled="inlineRenameState.saving" @click="confirmInlineRename">✓</button>
-                            <button type="button" class="inline-icon-btn rename-delete" :disabled="inlineRenameState.saving" @click.stop="requestInlineDeleteFromRename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                          </template>
-                          <template v-else>
-                            <button
-                              type="button"
-                              class="inline-select-option"
-                              :class="{ selected: isFilterOptionSelected('owner', opt.value) }"
-                              @click="toggleFilterFieldValue('owner', opt.value)"
-                            >
-                              {{ opt.label }}
-                            </button>
-                            <button
-                              type="button"
-                              class="inline-icon-btn rename"
-                              v-if="canInlineRenameOption(opt)"
-                              @click.stop="startInlineRename('filter-owner', opt)"
-                            >
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M12 20h9"></path>
-                                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
-                              </svg>
-                            </button>
-                            <button
-                              type="button"
-                              class="inline-icon-btn delete"
-                              :disabled="!canInlineDeleteOption(opt)"
-                              @click.stop="requestInlineDelete('filter-owner', opt)"
                             >
                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="3 6 5 6 21 6"></polyline>
@@ -2358,7 +2222,7 @@ onBeforeUnmount(() => {
                         />
                       </template>
 
-                      <template v-else-if="column === 'Счет'">
+                      <template v-else-if="column === 'Кошелёк'">
                         <div v-if="row.isTransfer" class="cell-dual-control">
                           <div class="inline-entity-select cell-inline-select">
                             <button
@@ -2532,7 +2396,7 @@ onBeforeUnmount(() => {
                             @click.stop="toggleInlineDropdown(`row-${row.rowId}-account`)"
                           >
                             <span class="inline-select-trigger-text">
-                              {{ getInlineSelectedLabel(editRows[row.rowId].accountId, accountOptions, 'Без счета') }}
+                              {{ getInlineSelectedLabel(editRows[row.rowId].accountId, accountOptions, 'Без кошелька') }}
                             </span>
                             <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
                           </button>
@@ -2552,7 +2416,7 @@ onBeforeUnmount(() => {
                               class="inline-select-option inline-select-meta-option"
                               @click="setRowDraftField(row.rowId, 'accountId', '')"
                             >
-                              Без счета
+                              Без кошелька
                             </button>
                             <div
                               v-for="acc in getFilteredInlineOptions(`row-${row.rowId}-account`, accountOptions)"
@@ -2692,256 +2556,6 @@ onBeforeUnmount(() => {
                         </div>
                       </template>
 
-                      <template v-else-if="column === 'Компания/Физлицо'">
-                        <div v-if="row.isTransfer" class="cell-dual-control">
-                          <div class="inline-entity-select cell-inline-select">
-                            <button
-                              type="button"
-                              class="inline-select-trigger cell-edit-control"
-                              @click.stop="toggleInlineDropdown(`row-${row.rowId}-from-owner`)"
-                            >
-                              <span class="inline-select-trigger-text">
-                                {{ getInlineSelectedLabel(editRows[row.rowId].fromOwnerKey, ownerOptions, 'От кого') }}
-                              </span>
-                              <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
-                            </button>
-                            <div v-if="isInlineDropdownOpen(`row-${row.rowId}-from-owner`)" class="inline-select-menu" @click.stop>
-                              <div class="inline-select-search-row">
-                                <input
-                                  :value="getInlineSearchValue(`row-${row.rowId}-from-owner`)"
-                                  class="inline-select-search-input"
-                                  type="text"
-                                  placeholder="Поиск..."
-                                  @input="setInlineSearchValue(`row-${row.rowId}-from-owner`, $event.target.value)"
-                                  @keydown.stop
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                class="inline-select-option inline-select-meta-option"
-                                @click="setRowDraftField(row.rowId, 'fromOwnerKey', '')"
-                              >
-                                От кого
-                              </button>
-                              <div
-                                v-for="owner in getFilteredInlineOptions(`row-${row.rowId}-from-owner`, ownerOptions)"
-                                :key="`${row.rowId}-from-owner-${owner.value}`"
-                                class="inline-select-row"
-                              >
-                                <template v-if="isInlineRenameActive(`row-${row.rowId}-from-owner`, owner.value)">
-                                  <input
-                                    ref="inlineRenameInputRef"
-                                    v-model="inlineRenameState.draftName"
-                                    class="inline-rename-input"
-                                    type="text"
-                                    @keydown.enter.prevent="confirmInlineRename"
-                                    @keydown.esc.prevent="cancelInlineRename"
-                                  />
-                                  <button type="button" class="inline-icon-btn confirm" :disabled="inlineRenameState.saving" @click="confirmInlineRename">✓</button>
-                                  <button type="button" class="inline-icon-btn rename-delete" :disabled="inlineRenameState.saving" @click.stop="requestInlineDeleteFromRename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                </template>
-                                <template v-else>
-                                  <button
-                                    type="button"
-                                    class="inline-select-option"
-                                    :class="{ selected: editRows[row.rowId].fromOwnerKey === owner.value }"
-                                    @click="setRowDraftField(row.rowId, 'fromOwnerKey', owner.value)"
-                                  >
-                                    {{ owner.label }}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    class="inline-icon-btn rename"
-                                    v-if="canInlineRenameOption(owner)"
-                                    @click.stop="startInlineRename(`row-${row.rowId}-from-owner`, owner)"
-                                  >
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                      <path d="M12 20h9"></path>
-                                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
-                                    </svg>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    class="inline-icon-btn delete"
-                                    :disabled="!canInlineDeleteOption(owner)"
-                                    @click.stop="requestInlineDelete(`row-${row.rowId}-from-owner`, owner)"
-                                  >
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                      <polyline points="3 6 5 6 21 6"></polyline>
-                                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                    </svg>
-                                  </button>
-                                </template>
-                              </div>
-                            </div>
-                          </div>
-                          <span class="dual-separator">→</span>
-                          <div class="inline-entity-select cell-inline-select">
-                            <button
-                              type="button"
-                              class="inline-select-trigger cell-edit-control"
-                              :disabled="editRows[row.rowId].type === 'Вывод средств'"
-                              @click.stop="toggleInlineDropdown(`row-${row.rowId}-to-owner`)"
-                            >
-                              <span class="inline-select-trigger-text">
-                                {{ getInlineSelectedLabel(editRows[row.rowId].toOwnerKey, ownerOptions, editRows[row.rowId].type === 'Вывод средств' ? 'Вне системы' : 'Кому') }}
-                              </span>
-                              <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
-                            </button>
-                            <div v-if="isInlineDropdownOpen(`row-${row.rowId}-to-owner`) && editRows[row.rowId].type !== 'Вывод средств'" class="inline-select-menu" @click.stop>
-                              <div class="inline-select-search-row">
-                                <input
-                                  :value="getInlineSearchValue(`row-${row.rowId}-to-owner`)"
-                                  class="inline-select-search-input"
-                                  type="text"
-                                  placeholder="Поиск..."
-                                  @input="setInlineSearchValue(`row-${row.rowId}-to-owner`, $event.target.value)"
-                                  @keydown.stop
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                class="inline-select-option inline-select-meta-option"
-                                @click="setRowDraftField(row.rowId, 'toOwnerKey', '')"
-                              >
-                                Кому
-                              </button>
-                              <div
-                                v-for="owner in getFilteredInlineOptions(`row-${row.rowId}-to-owner`, ownerOptions)"
-                                :key="`${row.rowId}-to-owner-${owner.value}`"
-                                class="inline-select-row"
-                              >
-                                <template v-if="isInlineRenameActive(`row-${row.rowId}-to-owner`, owner.value)">
-                                  <input
-                                    ref="inlineRenameInputRef"
-                                    v-model="inlineRenameState.draftName"
-                                    class="inline-rename-input"
-                                    type="text"
-                                    @keydown.enter.prevent="confirmInlineRename"
-                                    @keydown.esc.prevent="cancelInlineRename"
-                                  />
-                                  <button type="button" class="inline-icon-btn confirm" :disabled="inlineRenameState.saving" @click="confirmInlineRename">✓</button>
-                                  <button type="button" class="inline-icon-btn rename-delete" :disabled="inlineRenameState.saving" @click.stop="requestInlineDeleteFromRename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                                </template>
-                                <template v-else>
-                                  <button
-                                    type="button"
-                                    class="inline-select-option"
-                                    :class="{ selected: editRows[row.rowId].toOwnerKey === owner.value }"
-                                    @click="setRowDraftField(row.rowId, 'toOwnerKey', owner.value)"
-                                  >
-                                    {{ owner.label }}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    class="inline-icon-btn rename"
-                                    v-if="canInlineRenameOption(owner)"
-                                    @click.stop="startInlineRename(`row-${row.rowId}-to-owner`, owner)"
-                                  >
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                      <path d="M12 20h9"></path>
-                                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
-                                    </svg>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    class="inline-icon-btn delete"
-                                    :disabled="!canInlineDeleteOption(owner)"
-                                    @click.stop="requestInlineDelete(`row-${row.rowId}-to-owner`, owner)"
-                                  >
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                      <polyline points="3 6 5 6 21 6"></polyline>
-                                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                    </svg>
-                                  </button>
-                                </template>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                        <div v-else class="inline-entity-select cell-inline-select">
-                          <button
-                            type="button"
-                            class="inline-select-trigger cell-edit-control"
-                            @click.stop="toggleInlineDropdown(`row-${row.rowId}-owner`)"
-                          >
-                            <span class="inline-select-trigger-text">
-                              {{ getInlineSelectedLabel(editRows[row.rowId].ownerKey, ownerOptions, 'Без владельца') }}
-                            </span>
-                            <UiIcon class="inline-select-trigger-arrow" name="chevron-down" />
-                          </button>
-                          <div v-if="isInlineDropdownOpen(`row-${row.rowId}-owner`)" class="inline-select-menu" @click.stop>
-                            <div class="inline-select-search-row">
-                              <input
-                                :value="getInlineSearchValue(`row-${row.rowId}-owner`)"
-                                class="inline-select-search-input"
-                                type="text"
-                                placeholder="Поиск..."
-                                @input="setInlineSearchValue(`row-${row.rowId}-owner`, $event.target.value)"
-                                @keydown.stop
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              class="inline-select-option inline-select-meta-option"
-                              @click="setRowDraftField(row.rowId, 'ownerKey', '')"
-                            >
-                              Без владельца
-                            </button>
-                            <div
-                              v-for="owner in getFilteredInlineOptions(`row-${row.rowId}-owner`, ownerOptions)"
-                              :key="`${row.rowId}-owner-${owner.value}`"
-                              class="inline-select-row"
-                            >
-                              <template v-if="isInlineRenameActive(`row-${row.rowId}-owner`, owner.value)">
-                                <input
-                                  ref="inlineRenameInputRef"
-                                  v-model="inlineRenameState.draftName"
-                                  class="inline-rename-input"
-                                  type="text"
-                                  @keydown.enter.prevent="confirmInlineRename"
-                                  @keydown.esc.prevent="cancelInlineRename"
-                                />
-                                <button type="button" class="inline-icon-btn confirm" :disabled="inlineRenameState.saving" @click="confirmInlineRename">✓</button>
-                                <button type="button" class="inline-icon-btn rename-delete" :disabled="inlineRenameState.saving" @click.stop="requestInlineDeleteFromRename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
-                              </template>
-                              <template v-else>
-                                <button
-                                  type="button"
-                                  class="inline-select-option"
-                                  :class="{ selected: editRows[row.rowId].ownerKey === owner.value }"
-                                  @click="setRowDraftField(row.rowId, 'ownerKey', owner.value)"
-                                >
-                                  {{ owner.label }}
-                                </button>
-                                <button
-                                  type="button"
-                                  class="inline-icon-btn rename"
-                                  v-if="canInlineRenameOption(owner)"
-                                  @click.stop="startInlineRename(`row-${row.rowId}-owner`, owner)"
-                                >
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M12 20h9"></path>
-                                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
-                                  </svg>
-                                </button>
-                                <button
-                                  type="button"
-                                  class="inline-icon-btn delete"
-                                  :disabled="!canInlineDeleteOption(owner)"
-                                  @click.stop="requestInlineDelete(`row-${row.rowId}-owner`, owner)"
-                                >
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="3 6 5 6 21 6"></polyline>
-                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                                  </svg>
-                                </button>
-                              </template>
-                            </div>
-                          </div>
-                        </div>
-                      </template>
-
                       <template v-else-if="column === 'Статус'">
                         <select v-model="editRows[row.rowId].status" class="cell-edit-control has-arrow ui-select">
                           <option v-for="statusOption in statusOptions" :key="`${row.rowId}-${statusOption}`" :value="statusOption">
@@ -3060,7 +2674,6 @@ onBeforeUnmount(() => {
   background: #181818 !important;
   border-left-color: #1e2a39 !important;
 }
-
 
 .modal-header {
   --charts-pane-width: 25%;
@@ -3630,7 +3243,6 @@ onBeforeUnmount(() => {
 .modal-body.charts-collapsed .charts-pane-toggle-btn {
   right: 8px;
 }
-
 
 .settings-table {
   width: 100%;

@@ -16,15 +16,13 @@ const debounce = (fn, delay) => {
 
 export const useWidgetStore = defineStore('widget', () => {
 
-
   // --- 1. Конфигурация Виджетов (Static Definitions) ---
   const staticWidgets = ref([
-    { key: 'currentTotal', name: 'Всего на счетах\nна текущий момент' },
-    { key: 'accounts', name: 'Счета/Кассы' },
-    { key: 'companies', name: 'Владельцы счетов' },
+    { key: 'currentTotal', name: 'Всего на кошельках\nна текущий момент' },
+    { key: 'accounts', name: 'Кошелёк' },
     { key: 'contractors', name: 'Мои контрагенты' },
     { key: 'projects', name: 'Мои проекты' },
-    { key: 'futureTotal', name: 'Всего на счетах\nс учетом будущих' },
+    { key: 'futureTotal', name: 'Всего на кошельках\nс учетом будущих' },
     { key: 'individuals', name: 'Физлица' },
     { key: 'categories', name: 'Категории' },
   ]);
@@ -51,8 +49,8 @@ export const useWidgetStore = defineStore('widget', () => {
     }
     localStorage.setItem('dashboardLayout:rollback-v2', '1');
   }
-  const removedKeys = new Set(['incomeList', 'expenseList', 'transfers', 'subcategories', 'currentTotal', 'futureTotal']);
-  const defaultLayout = ['accounts', 'companies', 'contractors', 'projects', 'individuals', 'categories'];
+  const removedKeys = new Set(['companies', 'incomeList', 'expenseList', 'transfers', 'subcategories', 'currentTotal', 'futureTotal']);
+  const defaultLayout = ['accounts', 'contractors', 'projects', 'individuals', 'categories'];
   const cleanLayout = value => [...new Set((Array.isArray(value) ? value : defaultLayout).filter(key => typeof key === 'string' && !removedKeys.has(key)))];
   let savedLayout;
   try { savedLayout = JSON.parse(localStorage.getItem('dashboardLayout')); } catch { /* Use the default layout. */ }

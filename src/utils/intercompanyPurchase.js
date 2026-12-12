@@ -81,16 +81,8 @@ export function previewPurchase(
       cellIndex: base + (op.type === "income" ? 1 : 0),
       amount: value,
       accountId: owner?._id || op.accountId,
-      companyId: owner?.companyId || null,
-      individualId: owner?.individualId || null,
-      counterpartyCompanyId: other?.companyId || null,
-      counterpartyIndividualId: other?.individualId || null,
       fromAccountId: from?._id || fromId,
       toAccountId: to?._id || toId,
-      fromCompanyId: from?.companyId || null,
-      toCompanyId: to?.companyId || null,
-      fromIndividualId: from?.individualId || null,
-      toIndividualId: to?.individualId || null,
     };
   });
 }
