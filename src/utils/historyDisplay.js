@@ -43,7 +43,7 @@ const preferences = {
   journalWindow: "Журнал операций",
 };
 const parts = {
-  accounts: "Кошелёк",
+  accounts: "Кошельки",
   companies: "Организации",
   contractors: "Контрагенты",
   projects: "Проекты",

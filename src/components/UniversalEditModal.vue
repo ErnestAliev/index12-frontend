@@ -25,7 +25,7 @@ const categoryItems = computed(() => mainStore.categories || []);
 
 // Tab definitions with default order
 const defaultTabs = [
-  { id: 'accounts', label: 'Кошелёк', component: null },
+  { id: 'accounts', label: 'Кошельки', component: null },
   { id: 'companies', label: 'Организации', component: null },
   { id: 'individuals', label: 'Физлица', component: null },
   { id: 'contractors', label: 'Контрагенты', component: null },

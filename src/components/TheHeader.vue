@@ -566,7 +566,7 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
              <HeaderBalanceCard
                 v-else-if="fullscreenWidgetKey === 'accounts'"
-                title="Кошелёк"
+                title="Кошельки"
                 :items="mergedAccountBalances" emptyText="...кошельков нет..."
                 :widgetKey="fullscreenWidgetKey" :widgetIndex="-1"
                 :isDeltaMode="false"
@@ -673,7 +673,7 @@ const handleWithdrawalSaved = async ({ mode, id, data }) => { isWithdrawalPopupV
 
         <HeaderBalanceCard
           v-else-if="widgetKey === 'accounts'"
-          title="Кошелёк"
+          title="Кошельки"
           :items="mergedAccountBalances" emptyText="...кошельков нет..."
           :widgetKey="widgetKey" :widgetIndex="index"
           :isDeltaMode="false"

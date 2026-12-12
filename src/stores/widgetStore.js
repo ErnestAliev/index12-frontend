@@ -19,7 +19,7 @@ export const useWidgetStore = defineStore('widget', () => {
   // --- 1. Конфигурация Виджетов (Static Definitions) ---
   const staticWidgets = ref([
     { key: 'currentTotal', name: 'Всего на кошельках\nна текущий момент' },
-    { key: 'accounts', name: 'Кошелёк' },
+    { key: 'accounts', name: 'Кошельки' },
     { key: 'contractors', name: 'Мои контрагенты' },
     { key: 'projects', name: 'Мои проекты' },
     { key: 'futureTotal', name: 'Всего на кошельках\nс учетом будущих' },
