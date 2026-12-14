@@ -9,12 +9,15 @@ const documents = ref([]), total = ref(0), allTotal = ref(0), nextOffset = ref(n
 const groups = ref([]), types = ref([]), organizations = ref([]), parties = ref([]);
 const sync = ref({ running: false, status: 'empty', errors: [] });
 const loading = ref(false), refreshing = ref(false), error = ref(''), downloading = ref(''), selected = ref('');
-const filters = reactive({ group: '', collection: '', organizationRef: '', partyRef: '', from: '', to: '' });
+const filters = reactive({ direction: '', group: '', collection: '', organizationRef: '', partyRef: '', from: '', to: '' });
 const filteredTypes = computed(() => types.value.filter(type => !filters.group || type.group === filters.group));
 const activeFilters = computed(() => props.search || Object.values(filters).some(Boolean));
-const selectedDocument = computed(() => documents.value.find(row => row.id === selected.value));
+const detail = ref(null), detailLoading = ref(false), detailError = ref('');
+const selectedDocument = computed(() => detail.value?.document.id === selected.value ? detail.value.document : documents.value.find(row => row.id === selected.value));
+const esf = computed(() => detail.value?.document.id === selected.value ? detail.value.esf : null);
+const isEsf = computed(() => selectedDocument.value?.collection === 'Document_ЭСФ');
 const headers = { 'x-index12-workspace-id': props.workspaceId };
-let disposed = false, generation = 0, controller, poll, debounce;
+let disposed = false, generation = 0, controller, poll, debounce, detailController;
 
 function summary() { emit('summary', { total: total.value, allTotal: allTotal.value, busy: refreshing.value || sync.value.running }); }
 function date(value, time = false) {
@@ -28,6 +31,19 @@ function amount(row) {
   return Number(row.amount).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + (row.currency ? ` ${row.currency}` : '');
 }
 function fileLabel(row) { return row.pdf?.source === 'ONEC_NATIVE' ? 'PDF 1С' : row.pdf ? 'PDF INDEX12' : 'Запись 1С'; }
+function flowLabel(row) { return row.flow === 'incoming' ? 'Входящий' : row.flow === 'outgoing' ? 'Исходящий' : row.direction || ''; }
+function number(value, digits = 2) { return value == null || value === '' ? '—' : Number.isFinite(Number(value)) ? Number(value).toLocaleString('ru-RU', { maximumFractionDigits: digits }) : String(value); }
+async function loadDetail(id) {
+  detailController?.abort(); detailError.value = ''; detail.value = null; detailLoading.value = false;
+  if (!id) return;
+  const current = new AbortController(); detailController = current; detailLoading.value = true;
+  try {
+    const { data } = await businessApi.get(`/onec/documents/${id}`, { headers, signal: current.signal, timeout: 60000 });
+    if (!disposed && !current.signal.aborted && selected.value === id) detail.value = data;
+  } catch (e) { if (!disposed && !current.signal.aborted && selected.value === id) detailError.value = businessError(e); }
+  finally { if (!disposed && !current.signal.aborted && selected.value === id) detailLoading.value = false; }
+}
+watch(selected, id => loadDetail(id));
 function schedulePoll() {
   clearTimeout(poll);
   if (!disposed && sync.value.running) poll = setTimeout(() => load(false, true), 2500);
@@ -65,6 +81,7 @@ async function refresh() {
     if (disposed) return;
     sync.value = data.sync;
     await load();
+    if (selected.value) void loadDetail(selected.value);
   } catch (e) { if (!disposed) error.value = businessError(e); }
   finally { if (!disposed) { refreshing.value = false; summary(); } }
 }
@@ -89,14 +106,15 @@ async function download(row) {
 }
 function chooseGroup(id) { filters.group = id; filters.collection = ''; }
 function escapeDetail(event) { if (selected.value) { selected.value = ''; event.stopPropagation(); } }
-function reset() { Object.assign(filters, { group: '', collection: '', organizationRef: '', partyRef: '', from: '', to: '' }); }
+function reset() { Object.assign(filters, { direction: '', group: '', collection: '', organizationRef: '', partyRef: '', from: '', to: '' }); }
+watch(() => filters.direction, () => { filters.collection = ''; });
 watch([filters, () => props.search], () => {
   clearTimeout(debounce); clearTimeout(poll); controller?.abort(); ++generation;
   loading.value = false; selected.value = '';
   debounce = setTimeout(() => load(), 200);
 });
 onMounted(async () => { await load(); if (!disposed && !error.value && sync.value.status === 'empty') void refresh(); });
-onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clearTimeout(poll); clearTimeout(debounce); });
+onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); detailController?.abort(); clearTimeout(poll); clearTimeout(debounce); });
 defineExpose({ refresh });
 </script>
 
@@ -109,6 +127,7 @@ defineExpose({ refresh });
       </button>
     </nav>
     <div class="onec-filters">
+      <select v-model="filters.direction" aria-label="Направление документов"><option value="">Все направления</option><option value="incoming">Входящие</option><option value="outgoing">Исходящие</option></select>
       <select v-model="filters.collection" aria-label="Вид документа"><option value="">Все виды документов</option><option v-for="type in filteredTypes" :key="type._id" :value="type._id">{{ type.name }}</option></select>
       <select v-model="filters.organizationRef" aria-label="Организация"><option value="">Все организации</option><option v-for="item in organizations" :key="item._id" :value="item._id">{{ item.name }}</option></select>
       <select v-model="filters.partyRef" aria-label="Контрагент"><option value="">Все контрагенты</option><option v-for="item in parties" :key="item._id" :value="item._id">{{ item.name }}</option></select>
@@ -135,25 +154,79 @@ defineExpose({ refresh });
         <button v-for="row in documents" :key="row.id" type="button" class="onec-row" :class="{ selected: selected === row.id }" :aria-expanded="selected === row.id" @click="selected = selected === row.id ? '' : row.id">
           <UiIcon :name="row.pdf ? 'file' : 'sheet'" />
           <span class="onec-row-date">{{ date(row.date) }}</span>
-          <span class="onec-row-main"><span class="onec-document-title">{{ row.type }} № {{ row.incomingNumber || row.number || '—' }}</span><span class="onec-row-parties">{{ [row.organization, row.party].filter(Boolean).join(' · ') }}</span></span>
+          <span class="onec-row-main"><span class="onec-document-title">{{ row.type }} № {{ row.incomingNumber || row.number || '—' }}</span><span class="onec-row-parties">{{ [flowLabel(row), row.organization, row.party].filter(Boolean).join(' · ') }}</span><span v-if="row.contractNumber" class="onec-row-contract">Договор {{ row.contractNumber }}<template v-if="row.contractDate"> от {{ date(row.contractDate) }}</template></span></span>
           <span class="onec-row-amount">{{ amount(row) }}<span>{{ fileLabel(row) }}</span></span>
         </button>
         <button v-if="nextOffset !== null" type="button" class="onec-more" :disabled="loading || sync.running" @click="load(true)">Показать ещё</button>
       </div>
       <aside v-if="selectedDocument" class="onec-detail" aria-label="Сведения о документе">
         <header><h3>{{ selectedDocument.type }}</h3><button type="button" class="onec-icon" aria-label="Закрыть сведения" @click="selected = ''"><UiIcon name="close" /></button></header>
+        <div v-if="detailLoading" class="onec-detail-state" role="status">Загрузка сведений из 1С…</div>
+        <div v-if="detailError" class="onec-error" role="alert">{{ detailError }} <button type="button" @click="loadDetail(selected)">Повторить</button></div>
+        <p v-for="(warning, index) in detail?.warnings || []" :key="index" class="onec-detail-state" role="status">{{ warning.label }}: {{ warning.message }}</p>
+        <h4 v-if="isEsf">A. Общий раздел</h4>
         <dl>
           <dt>Номер</dt><dd>{{ selectedDocument.number || '—' }}</dd>
           <template v-if="selectedDocument.incomingNumber"><dt>Входящий №</dt><dd>{{ selectedDocument.incomingNumber }}</dd></template>
-          <dt>Дата</dt><dd>{{ date(selectedDocument.date) }}</dd>
+          <dt>{{ isEsf ? 'Дата выписки' : 'Дата' }}</dt><dd>{{ date(selectedDocument.date) }}</dd>
+          <template v-if="selectedDocument.incomingDate"><dt>Дата входящего</dt><dd>{{ date(selectedDocument.incomingDate) }}</dd></template>
+          <template v-if="isEsf || selectedDocument.turnoverDate"><dt>Дата оборота</dt><dd>{{ date(selectedDocument.turnoverDate) }}</dd></template>
           <dt>Организация</dt><dd>{{ selectedDocument.organization || '—' }}</dd>
-          <dt>Контрагент</dt><dd>{{ selectedDocument.party || '—' }}</dd>
+          <template v-if="!isEsf || selectedDocument.flow === 'outgoing'"><dt>{{ isEsf ? 'Получатель' : 'Контрагент' }}</dt><dd>{{ selectedDocument.party || '—' }}</dd></template>
           <template v-if="selectedDocument.amount !== null"><dt>Сумма</dt><dd>{{ amount(selectedDocument) }}</dd></template>
-          <template v-if="selectedDocument.direction"><dt>Направление</dt><dd>{{ selectedDocument.direction }}</dd></template>
+          <template v-if="flowLabel(selectedDocument)"><dt>Направление</dt><dd>{{ flowLabel(selectedDocument) }}</dd></template>
           <template v-if="selectedDocument.documentStatus"><dt>Статус</dt><dd>{{ selectedDocument.documentStatus }}</dd></template>
+          <template v-if="esf?.kind"><dt>Вид ЭСФ</dt><dd>{{ esf.kind }}</dd></template>
+          <template v-if="esf?.state"><dt>Состояние</dt><dd>{{ esf.state }}</dd></template>
+          <template v-if="esf?.userStatus"><dt>Пользовательский статус</dt><dd>{{ esf.userStatus }}</dd></template>
           <dt>Проведён</dt><dd>{{ selectedDocument.posted ? 'Да' : 'Нет' }}</dd>
-          <template v-if="selectedDocument.registrationNumber"><dt>Регистрация</dt><dd>{{ selectedDocument.registrationNumber }}</dd></template>
-          <template v-if="selectedDocument.comment"><dt>Комментарий</dt><dd class="onec-comment">{{ selectedDocument.comment }}</dd></template>
+          <template v-if="isEsf || selectedDocument.registrationNumber"><dt>Регистрационный номер</dt><dd>{{ selectedDocument.registrationNumber || '—' }}</dd></template>
+          <template v-for="field in esf?.related || []" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.kind === 'date' ? date(field.value) : field.value }}</dd></template>
+        </dl>
+        <template v-if="esf?.suppliers.length">
+          <h4>B. Поставщик</h4>
+          <dl v-for="(supplier, index) in esf.suppliers" :key="index">
+            <dt>Наименование</dt><dd>{{ supplier.name || '—' }}</dd>
+            <dt>БИН/ИИН</dt><dd>{{ supplier.taxId || '—' }}</dd>
+            <template v-if="supplier.address"><dt>Адрес</dt><dd>{{ supplier.address }}</dd></template>
+            <template v-if="supplier.vatSeries || supplier.vatNumber"><dt>Свидетельство НДС</dt><dd>{{ [supplier.vatSeries, supplier.vatNumber].filter(Boolean).join(' / ') }}</dd></template>
+            <template v-if="supplier.iban"><dt>ИИК</dt><dd>{{ supplier.iban }}</dd></template>
+            <template v-if="supplier.bic"><dt>БИК</dt><dd>{{ supplier.bic }}</dd></template>
+            <template v-if="supplier.bank"><dt>Банк</dt><dd>{{ supplier.bank }}</dd></template>
+            <template v-if="supplier.additionalInformation"><dt>Дополнительные сведения</dt><dd class="onec-comment">{{ supplier.additionalInformation }}</dd></template>
+          </dl>
+        </template>
+        <template v-if="esf?.shipping.length">
+          <h4>D. Грузоотправитель и грузополучатель</h4>
+          <dl><template v-for="field in esf.shipping" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></template></dl>
+        </template>
+        <section v-if="isEsf || selectedDocument.contractRef || selectedDocument.contractNumber || selectedDocument.contractName" class="onec-contract">
+          <h4>{{ isEsf ? 'E. Договор поставки' : 'Договор' }}</h4>
+          <dl>
+            <dt>Номер договора</dt><dd>{{ selectedDocument.contractNumber || '—' }}</dd>
+            <dt>Дата договора</dt><dd>{{ date(selectedDocument.contractDate) }}</dd>
+            <template v-if="selectedDocument.contractName && !selectedDocument.contractNumber"><dt>Наименование</dt><dd>{{ selectedDocument.contractName }}</dd></template>
+            <template v-for="field in esf?.supply || []" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.kind === 'date' ? date(field.value) : field.value }}</dd></template>
+          </dl>
+        </section>
+        <template v-if="esf?.government.length">
+          <h4>F. Государственное учреждение</h4>
+          <dl><template v-for="field in esf.government" :key="field.label"><dt>{{ field.label }}</dt><dd>{{ field.value }}</dd></template></dl>
+        </template>
+        <template v-if="esf?.items.length">
+          <h4>G. Товары, работы и услуги</h4>
+          <div class="onec-item-table" tabindex="0" role="region" aria-label="Товары, работы и услуги ЭСФ">
+            <table><thead><tr><th scope="col">Наименование</th><th scope="col">Кол-во</th><th scope="col">Ед.</th><th scope="col">Цена</th><th scope="col">Без налогов</th><th scope="col">НДС</th><th scope="col">Сумма НДС</th><th scope="col">Всего</th></tr></thead>
+              <tbody><tr v-for="(item, index) in esf.items" :key="index"><td>{{ item.name }}<span v-if="item.additionalInformation" class="onec-item-note">{{ item.additionalInformation }}</span></td><td>{{ number(item.quantity, 6) }}</td><td>{{ item.unit }}</td><td>{{ number(item.price, 6) }}</td><td>{{ number(item.net) }}</td><td>{{ item.vatRate }}</td><td>{{ number(item.vat) }}</td><td>{{ number(item.total) }}</td></tr></tbody>
+            </table>
+          </div>
+        </template>
+        <h4 v-if="isEsf">H. Дополнительные сведения</h4>
+        <dl v-if="isEsf || selectedDocument.additionalInformation || selectedDocument.comment">
+          <template v-if="isEsf || selectedDocument.additionalInformation"><dt>Дополнительные сведения</dt><dd class="onec-comment">{{ selectedDocument.additionalInformation || '—' }}</dd></template>
+          <template v-if="isEsf || selectedDocument.comment"><dt>Комментарий</dt><dd class="onec-comment">{{ selectedDocument.comment || '—' }}</dd></template>
+        </dl>
+        <dl>
           <dt>Обновлено</dt><dd>{{ date(selectedDocument.syncedAt, true) }}</dd>
           <dt>Файл</dt><dd>{{ selectedDocument.pdf ? fileLabel(selectedDocument) : 'Штатный файл не выгружен' }}</dd>
         </dl>
@@ -196,6 +269,7 @@ defineExpose({ refresh });
 .onec-row-main,.onec-row-amount { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .onec-document-title,.onec-row-parties { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .onec-row-parties,.onec-row-amount > span { font-size:11px; color:color-mix(in srgb,var(--color-text) 75%,var(--color-background)); }
+.onec-row-contract { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .onec-row-amount { align-items:flex-end; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .onec-detail { flex:0 0 38%; min-width:220px; overflow:auto; border-left:1px solid var(--color-border); padding:8px max(12px,var(--safe-area-right,0px)) max(12px,var(--safe-bottom-controls,12px)) 12px; }
 .onec-detail header { display:flex; gap:8px; align-items:flex-start; justify-content:space-between; }
@@ -204,6 +278,17 @@ defineExpose({ refresh });
 .onec-detail dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:10px 8px; margin:8px 0 16px; font-size:12px; }
 .onec-detail dt { color:color-mix(in srgb,var(--color-text) 75%,var(--color-background)); }
 .onec-detail dd { margin:0; overflow-wrap:anywhere; }
+.onec-detail h4 { margin:18px 0 8px; font-size:13px; font-weight:500; }
+.onec-detail-state { font-size:12px; margin:6px 0; overflow-wrap:anywhere; }
+.onec-detail .onec-error { margin:6px 0; }
+.onec-contract { border-top:1px solid var(--color-border); border-bottom:1px solid var(--color-border); }
+.onec-item-table { max-width:100%; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.onec-item-table:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
+.onec-item-table table { border-collapse:collapse; width:100%; font-size:12px; }
+.onec-item-table :is(th,td) { padding:7px 8px; border-bottom:1px solid var(--color-border); text-align:right; vertical-align:top; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.onec-item-table th { font-weight:500; }
+.onec-item-table :is(th,td):first-child { min-width:170px; max-width:320px; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.onec-item-note { display:block; margin-top:4px; white-space:pre-wrap; }
 .onec-comment { white-space:pre-wrap; }
 .onec-library .onec-download { border:1px solid var(--color-border); width:100%; }
 .onec-empty { margin:24px 0; text-align:center; font-size:13px; }
