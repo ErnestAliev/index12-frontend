@@ -29,11 +29,24 @@ const emit = defineEmits(["source-open", "uploading"]);
 const chat = useTeamChatStore(),
   search = useTeamChatSearchStore();
 const onecMode = ref(false), onecSearch = ref(''), onecLibrary = ref(null);
+const onecSearchBy = ref('all');
+const onecSearchFields = [
+  { value: 'all', label: 'Все поля', placeholder: 'Поиск документов 1С' },
+  { value: 'contractNumber', label: 'Номер договора', placeholder: 'Номер договора' },
+  { value: 'contractDate', label: 'Дата договора', placeholder: 'Дата договора: ДД.ММ.ГГГГ' },
+  { value: 'documentNumber', label: 'Номер документа', placeholder: 'Номер документа' },
+  { value: 'date', label: 'Дата документа', placeholder: 'Дата документа: ДД.ММ.ГГГГ' },
+  { value: 'party', label: 'Контрагент', placeholder: 'Название контрагента' },
+  { value: 'organization', label: 'Организация', placeholder: 'Название организации' },
+  { value: 'registrationNumber', label: 'Регистрационный номер', placeholder: 'Регистрационный номер' },
+  { value: 'comment', label: 'Комментарий и дополнительные сведения', placeholder: 'Комментарий и дополнительные сведения' },
+];
+const onecSearchField = computed(() => onecSearchFields.find(field => field.value === onecSearchBy.value) || onecSearchFields[0]);
 const onecSummary = reactive({ total: 0, allTotal: 0, busy: false });
 let fileScrollBeforeOnec = 0;
 const canUseOnec = computed(() => chat.me?.owner === true && !props.party);
 watch(canUseOnec, allowed => { if (!allowed) onecMode.value = false; });
-watch(() => chat.me?.workspaceId, () => { onecMode.value = false; onecSearch.value = ''; Object.assign(onecSummary, { total: 0, allTotal: 0, busy: false }); });
+watch(() => chat.me?.workspaceId, () => { onecMode.value = false; onecSearch.value = ''; onecSearchBy.value = 'all'; Object.assign(onecSummary, { total: 0, allTotal: 0, busy: false }); });
 watch(onecMode, async value => {
   context.value = null;
   if (value) { fileScrollBeforeOnec = scroller.value?.scrollTop || 0; return; }
@@ -706,19 +719,26 @@ onBeforeUnmount(() => {
             ></span
           >
         </div>
-        <div class="file-search-field">
+        <div class="file-search-field" :class="{ 'with-search-filter': onecMode }">
           <input
             :value="onecMode ? onecSearch : query.q"
             @input="onecMode ? onecSearch = $event.target.value : query.q = $event.target.value"
             type="search"
-            :placeholder="onecMode ? 'Поиск документов 1С' : 'Поиск файлов'"
-            :aria-label="onecMode ? 'Поиск документов 1С' : 'Поиск файлов'"
+            :placeholder="onecMode ? onecSearchField.placeholder : 'Поиск файлов'"
+            :aria-label="onecMode ? onecSearchField.placeholder : 'Поиск файлов'"
             maxlength="300"
           />
+          <label v-if="onecMode" class="file-search-criterion" :class="{ active: onecSearchBy !== 'all' }" :title="`Искать по: ${onecSearchField.label}`">
+            <UiIcon name="filter" />
+            <select v-model="onecSearchBy" aria-label="Искать по" @keydown.esc.stop>
+              <option v-for="field in onecSearchFields" :key="field.value" :value="field.value">{{ field.label }}</option>
+            </select>
+            <span v-if="onecSearchBy !== 'all'" class="file-search-criterion-dot" aria-hidden="true" />
+          </label>
         </div>
         <div ref="headerTrailing" class="file-header-trailing">
           <div class="file-header-controls">
-            <button v-if="canUseOnec" type="button" class="file-onec-toggle" :aria-label="onecMode ? 'Назад к файлам' : 'Документы 1С'" :title="onecMode ? 'Назад к файлам' : 'Документы 1С'" @click="onecMode = !onecMode"><UiIcon v-if="onecMode" name="back" /><span>{{ onecMode ? 'Назад к файлам' : '1С' }}</span></button>
+            <button v-if="canUseOnec" type="button" class="file-onec-toggle" :aria-label="onecMode ? 'Назад к файлам' : 'Документы 1С'" :title="onecMode ? 'Назад к файлам' : 'Документы 1С'" @click="onecMode = !onecMode"><UiIcon v-if="onecMode" name="back" /><span v-else>1С</span></button>
             <TeamFileControls
               v-if="!onecMode"
               :query="query"
@@ -765,7 +785,7 @@ onBeforeUnmount(() => {
       <div v-if="error && !onecMode" class="file-library-error" role="alert">
         {{ error }}<button type="button" @click="load()">Обновить</button>
       </div>
-      <OnecDocumentLibrary v-if="onecMode && canUseOnec" :key="chat.me.workspaceId" ref="onecLibrary" :workspace-id="chat.me.workspaceId" :search="onecSearch" @summary="Object.assign(onecSummary, $event)" />
+      <OnecDocumentLibrary v-if="onecMode && canUseOnec" :key="chat.me.workspaceId" ref="onecLibrary" :workspace-id="chat.me.workspaceId" :search="onecSearch" :search-by="onecSearchBy" @summary="Object.assign(onecSummary, $event)" />
       <div v-else
         ref="body"
         class="file-library-body"
@@ -1669,7 +1689,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   top: 50%;
-  width: calc(100% / 0.8125);
+  width: calc((100% - var(--file-search-action-size, 0px)) / 0.8125);
   height: calc(100% / 0.8125);
   min-height: 0;
   margin: 0;
@@ -1690,6 +1710,12 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
+.file-search-field.with-search-filter { --file-search-action-size:36px; }
+.file-search-criterion { position:absolute; inset:0 0 0 auto; width:var(--file-search-action-size); display:grid; place-items:center; margin:0; border-left:1px solid var(--color-border); color:var(--color-text); cursor:pointer; }
+.file-search-criterion .ui-icon { width:17px; height:17px; pointer-events:none; }
+.file-search-criterion.active { color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 10%,transparent); }
+.file-search-criterion > select { position:absolute; inset:0; width:100%; height:100%; min-height:0; padding:0; margin:0; border:0; opacity:0; cursor:pointer; font:inherit; font-size:16px; }
+.file-search-criterion-dot { position:absolute; right:6px; top:6px; width:4px; height:4px; border-radius:50%; background:currentColor; pointer-events:none; }
 .team-file-library[data-keyboard="true"]
   .file-search-field
   > input:focus-visible {
@@ -1712,6 +1738,7 @@ onBeforeUnmount(() => {
   }
 }
 @media (pointer: coarse) {
+  .file-search-field.with-search-filter { --file-search-action-size:44px; }
   .file-search-field {
     height: 44px;
   }

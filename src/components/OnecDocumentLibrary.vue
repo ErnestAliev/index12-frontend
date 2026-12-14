@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { businessApi, businessError } from '@/services/businessApi';
 import UiIcon from './UiIcon.vue';
 
-const props = defineProps({ workspaceId: { type: String, required: true }, search: { type: String, default: '' } });
+const props = defineProps({ workspaceId: { type: String, required: true }, search: { type: String, default: '' }, searchBy: { type: String, default: 'all' } });
 const emit = defineEmits(['summary']);
 const documents = ref([]), total = ref(0), allTotal = ref(0), nextOffset = ref(null);
 const groups = ref([]), types = ref([]), organizations = ref([]), parties = ref([]);
@@ -58,7 +58,7 @@ async function load(append = false, background = false) {
   try {
     // Reload the visible range while a scan is changing the result ordering.
     const { data } = await businessApi.get('/onec/documents', { headers, signal: current.signal, params: {
-      ...filters, q: props.search, offset: append ? nextOffset.value : 0,
+      ...filters, q: props.search, searchBy: props.searchBy, offset: append ? nextOffset.value : 0,
     } });
     if (disposed || ticket !== generation) return;
     documents.value = append ? [...documents.value, ...data.documents.filter(row => !documents.value.some(old => old.id === row.id))] : data.documents;
@@ -108,7 +108,7 @@ function chooseGroup(id) { filters.group = id; filters.collection = ''; }
 function escapeDetail(event) { if (selected.value) { selected.value = ''; event.stopPropagation(); } }
 function reset() { Object.assign(filters, { direction: '', group: '', collection: '', organizationRef: '', partyRef: '', from: '', to: '' }); }
 watch(() => filters.direction, () => { filters.collection = ''; });
-watch([filters, () => props.search], () => {
+watch([filters, () => props.search, () => props.searchBy], () => {
   clearTimeout(debounce); clearTimeout(poll); controller?.abort(); ++generation;
   loading.value = false; selected.value = '';
   debounce = setTimeout(() => load(), 200);
