@@ -18,6 +18,12 @@ const esf = computed(() => detail.value?.document.id === selected.value ? detail
 const isEsf = computed(() => selectedDocument.value?.collection === 'Document_ЭСФ');
 const headers = { 'x-index12-workspace-id': props.workspaceId };
 let disposed = false, generation = 0, controller, poll, debounce, detailController;
+let indexUpgradeRequested = false;
+watch(() => sync.value.needsRefresh && !sync.value.running, needed => {
+  if (!needed || indexUpgradeRequested || disposed) return;
+  indexUpgradeRequested = true;
+  void refresh();
+});
 
 function summary() { emit('summary', { total: total.value, allTotal: allTotal.value, busy: refreshing.value || sync.value.running }); }
 function date(value, time = false) {
@@ -39,7 +45,10 @@ async function loadDetail(id) {
   const current = new AbortController(); detailController = current; detailLoading.value = true;
   try {
     const { data } = await businessApi.get(`/onec/documents/${id}`, { headers, signal: current.signal, timeout: 60000 });
-    if (!disposed && !current.signal.aborted && selected.value === id) detail.value = data;
+    if (!disposed && !current.signal.aborted && selected.value === id) {
+      detail.value = data;
+      documents.value = documents.value.map(row => row.id === id ? { ...row, ...data.document } : row);
+    }
   } catch (e) { if (!disposed && !current.signal.aborted && selected.value === id) detailError.value = businessError(e); }
   finally { if (!disposed && !current.signal.aborted && selected.value === id) detailLoading.value = false; }
 }
