@@ -23,10 +23,18 @@ import { completeTeamDestination } from '@/utils/teamDestination';
 import { useFileDrop } from '@/composables/useFileDrop';
 import { useCodexHandoff } from '@/composables/useCodexHandoff';
 const TeamPartyMediaContext = defineAsyncComponent(() => import('./TeamPartyMediaContext.vue'));
+const OnecDocumentLibrary = defineAsyncComponent(() => import('./OnecDocumentLibrary.vue'));
 const props = defineProps({ embedded: Boolean, party: Object });
 const emit = defineEmits(["source-open", "uploading"]);
 const chat = useTeamChatStore(),
   search = useTeamChatSearchStore();
+const onecMode = ref(false), onecSearch = ref(''), onecLibrary = ref(null);
+const onecSummary = reactive({ total: 0, allTotal: 0, busy: false });
+const canUseOnec = computed(() => chat.me?.owner === true && !props.party);
+watch(canUseOnec, allowed => { if (!allowed) onecMode.value = false; });
+watch(() => chat.me?.workspaceId, () => { onecMode.value = false; onecSearch.value = ''; Object.assign(onecSummary, { total: 0, allTotal: 0, busy: false }); });
+watch(onecMode, value => { context.value = null; if (!value) void load(); });
+function refreshLibrary() { if (onecMode.value) onecLibrary.value?.refresh(); else void load(); }
 const transfer = useChatTransfer('team-files');
 const codex = useCodexHandoff();
 function sendToCodex(file) { try { codex.file(file); } catch(e) { error.value = e.message; } }
@@ -45,7 +53,7 @@ const total = ref(0),
 const uploadInput = ref(null), uploading = ref(false), sourceContext = ref(props.party && window.innerWidth > 700 ? { kind: 'overview' } : null);
 const hasPane = computed(() => !!selected.value || !!sourceContext.value);
 const partyParams = () => props.party ? { partyId: props.party.id, partyKind: props.party.kind } : query.partyKey ? { partyKey: query.partyKey } : {};
-const { dragging, dropEvents } = useFileDrop({ enabled: () => !uploading.value && chat.me?.status === 'active', onFiles: uploadFiles, onError: value => { error.value = value; } });
+const { dragging, dropEvents } = useFileDrop({ enabled: () => !onecMode.value && !uploading.value && chat.me?.status === 'active', onFiles: uploadFiles, onError: value => { error.value = value; } });
 watch(uploading, value => emit('uploading', value));
 const selectedId = ref(null),
   linkedFile = ref(null),
@@ -196,6 +204,7 @@ async function load(append = false) {
   }
 }
 watch(query, () => {
+  if (onecMode.value) return;
   clearTimeout(debounce);
   selectedId.value = null;
   context.value = null;
@@ -683,24 +692,27 @@ onBeforeUnmount(() => {
           <UiIcon name="folder" />
           <h2>Файлы</h2>
           <span class="file-count"
-            >{{ total
-            }}<template v-if="total !== allTotal">
-              / {{ allTotal }}</template
+            >{{ onecMode ? onecSummary.total : total
+            }}<template v-if="onecMode ? onecSummary.total !== onecSummary.allTotal : total !== allTotal">
+              / {{ onecMode ? onecSummary.allTotal : allTotal }}</template
             ></span
           >
         </div>
         <div class="file-search-field">
           <input
-            v-model="query.q"
+            :value="onecMode ? onecSearch : query.q"
+            @input="onecMode ? onecSearch = $event.target.value : query.q = $event.target.value"
             type="search"
-            placeholder="Поиск файлов"
-            aria-label="Поиск файлов"
+            :placeholder="onecMode ? 'Поиск документов 1С' : 'Поиск файлов'"
+            :aria-label="onecMode ? 'Поиск документов 1С' : 'Поиск файлов'"
             maxlength="300"
           />
         </div>
         <div ref="headerTrailing" class="file-header-trailing">
           <div class="file-header-controls">
+            <button v-if="canUseOnec" type="button" class="file-onec-toggle" :aria-pressed="onecMode" title="Документы 1С" @click="onecMode = !onecMode">1С</button>
             <TeamFileControls
+              v-if="!onecMode"
               :query="query"
               :facets="facets"
               :hide-party="!!party"
@@ -712,17 +724,18 @@ onBeforeUnmount(() => {
             />
           </div>
           <div ref="headerActions" class="file-window-actions">
-            <button type="button" aria-label="Загрузить файлы" title="Загрузить файлы" :disabled="uploading" @click="uploadInput.click()"><UiIcon name="attach" /></button>
+            <button v-if="!onecMode" type="button" aria-label="Загрузить файлы" title="Загрузить файлы" :disabled="uploading" @click="uploadInput.click()"><UiIcon name="attach" /></button>
             <button v-if="party" type="button" aria-label="Задачи и чат контрагента" title="Задачи и чат" @click="sourceContext = { kind:'overview' }"><UiIcon name="chat" /></button>
             <button
               type="button"
               class="file-refresh"
-              aria-label="Обновить файлы"
-              :disabled="loading"
-              @click="load()"
+              :aria-label="onecMode ? 'Обновить документы из 1С' : 'Обновить файлы'"
+              :title="onecMode ? 'Обновить из 1С' : 'Обновить файлы'"
+              :disabled="onecMode ? onecSummary.busy : loading"
+              @click="refreshLibrary"
             >
               <UiIcon name="refresh" /><span
-                v-if="outdated"
+                v-if="outdated && !onecMode"
                 class="file-refresh-dot"
               />
             </button>
@@ -741,10 +754,11 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div v-if="uploading" class="file-upload-state" role="status">Загрузка файлов…</div>
-      <div v-if="error" class="file-library-error" role="alert">
+      <div v-if="error && !onecMode" class="file-library-error" role="alert">
         {{ error }}<button type="button" @click="load()">Обновить</button>
       </div>
-      <div
+      <OnecDocumentLibrary v-if="onecMode && canUseOnec" :key="chat.me.workspaceId" ref="onecLibrary" :workspace-id="chat.me.workspaceId" :search="onecSearch" @summary="Object.assign(onecSummary, $event)" />
+      <div v-else
         ref="body"
         class="file-library-body"
         :class="{ 'with-preview': hasPane && !mobile }"
@@ -1571,7 +1585,13 @@ onBeforeUnmount(() => {
 }
 .file-header-controls {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
+.file-onec-toggle { flex:none; min-width:36px; min-height:36px; padding:4px 8px; margin:0; border:0; border-radius:7px; background:transparent; color:var(--color-text); font-family:inherit; font-size:13px; font-weight:500; line-height:1; cursor:pointer; }
+.file-onec-toggle[aria-pressed=true] { color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 12%,transparent); }
+.file-onec-toggle:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
 .file-window-actions {
   display: flex;
   align-items: center;
@@ -1602,6 +1622,7 @@ onBeforeUnmount(() => {
   }
 }
 @media (pointer: coarse) {
+  .file-onec-toggle { min-width:44px; min-height:44px; }
   .file-window-actions button {
     width: 44px;
     min-height: 44px;
