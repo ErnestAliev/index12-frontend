@@ -30,10 +30,17 @@ const chat = useTeamChatStore(),
   search = useTeamChatSearchStore();
 const onecMode = ref(false), onecSearch = ref(''), onecLibrary = ref(null);
 const onecSummary = reactive({ total: 0, allTotal: 0, busy: false });
+let fileScrollBeforeOnec = 0;
 const canUseOnec = computed(() => chat.me?.owner === true && !props.party);
 watch(canUseOnec, allowed => { if (!allowed) onecMode.value = false; });
 watch(() => chat.me?.workspaceId, () => { onecMode.value = false; onecSearch.value = ''; Object.assign(onecSummary, { total: 0, allTotal: 0, busy: false }); });
-watch(onecMode, value => { context.value = null; if (!value) void load(); });
+watch(onecMode, async value => {
+  context.value = null;
+  if (value) { fileScrollBeforeOnec = scroller.value?.scrollTop || 0; return; }
+  await load();
+  await nextTick();
+  if (!onecMode.value && scroller.value) scroller.value.scrollTop = fileScrollBeforeOnec;
+});
 function refreshLibrary() { if (onecMode.value) onecLibrary.value?.refresh(); else void load(); }
 const transfer = useChatTransfer('team-files');
 const codex = useCodexHandoff();
@@ -586,7 +593,8 @@ function keys(event) {
   if (event.key === "Tab") keyboard.value = true;
   if (event.key === "Escape") {
     event.stopPropagation();
-    if (sourceContext.value) sourceContext.value = null;
+    if (onecMode.value) onecMode.value = false;
+    else if (sourceContext.value) sourceContext.value = null;
     else if (context.value) context.value = null;
     else if (selectedId.value) selectedId.value = null;
     else close();
@@ -690,7 +698,7 @@ onBeforeUnmount(() => {
       >
         <div ref="headerTitle" class="file-library-title">
           <UiIcon name="folder" />
-          <h2>Файлы</h2>
+          <h2>{{ onecMode ? 'Файлы · 1С' : 'Файлы' }}</h2>
           <span class="file-count"
             >{{ onecMode ? onecSummary.total : total
             }}<template v-if="onecMode ? onecSummary.total !== onecSummary.allTotal : total !== allTotal">
@@ -710,7 +718,7 @@ onBeforeUnmount(() => {
         </div>
         <div ref="headerTrailing" class="file-header-trailing">
           <div class="file-header-controls">
-            <button v-if="canUseOnec" type="button" class="file-onec-toggle" :aria-pressed="onecMode" title="Документы 1С" @click="onecMode = !onecMode">1С</button>
+            <button v-if="canUseOnec" type="button" class="file-onec-toggle" :aria-label="onecMode ? 'Назад к файлам' : 'Документы 1С'" :title="onecMode ? 'Назад к файлам' : 'Документы 1С'" @click="onecMode = !onecMode"><UiIcon v-if="onecMode" name="back" /><span>{{ onecMode ? 'Назад к файлам' : '1С' }}</span></button>
             <TeamFileControls
               v-if="!onecMode"
               :query="query"
@@ -1589,8 +1597,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
 }
-.file-onec-toggle { flex:none; min-width:36px; min-height:36px; padding:4px 8px; margin:0; border:0; border-radius:7px; background:transparent; color:var(--color-text); font-family:inherit; font-size:13px; font-weight:500; line-height:1; cursor:pointer; }
-.file-onec-toggle[aria-pressed=true] { color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 12%,transparent); }
+.file-onec-toggle { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex:none; min-width:36px; min-height:36px; padding:4px 8px; margin:0; border:0; border-radius:7px; background:transparent; color:var(--color-text); font-family:inherit; font-size:13px; font-weight:500; line-height:1; white-space:nowrap; cursor:pointer; }
+.file-onec-toggle .ui-icon { width:16px; height:16px; flex:none; }
+.file-onec-toggle:hover { background:color-mix(in srgb,var(--color-text) 7%,transparent); }
 .file-onec-toggle:focus-visible { outline:2px solid var(--color-primary); outline-offset:-2px; }
 .file-window-actions {
   display: flex;
