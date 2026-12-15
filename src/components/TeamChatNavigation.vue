@@ -56,7 +56,7 @@ const sections = computed(() => [
     label: "Обновления",
   },
   ...(chat.isOwner ? [{ value: "members", label: "Доступы и роли" }] : []),
-  ...(!chat.isOwner ? [{ value: "mcp", label: "MCP-коннектор" }] : []),
+  ...(!chat.isOwner ? [{ value: "mcp", label: "ChatGPT" }] : []),
 ]);
 const label = computed(
   () =>

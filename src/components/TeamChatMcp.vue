@@ -10,6 +10,8 @@ const chat = useTeamChatStore(),
   mobile = kind === "mobile",
   keyboard = useInputModality();
 const serverUrl = ref("https://api.index12.com/team-mcp"),
+  pluginUrl = ref(""),
+  connecting = ref(false),
   chatUrl = ref(""),
   devices = ref([]),
   connections = ref([]);
@@ -79,13 +81,16 @@ async function load() {
   try {
     const { data } = await teamApi.get("/mcp/connection");
     if (!active) return;
+    const added = !loading.value && (data.connections || []).some(row => !connections.value.some(old => old._id === row._id));
+    pluginUrl.value = data.pluginUrl || "";
     serverUrl.value = data.serverUrl || "https://api.index12.com/team-mcp";
     chatUrl.value = data.chatUrl || currentChatUrl();
     devices.value = data.devices || [];
     connections.value = data.connections || [];
     error.value = "";
     if (!initialized) restore();
-    if (step.value === 4 && connections.value.length) complete.value = true;
+    if (connections.value.length) complete.value = true;
+    if (added) { connecting.value = false; notice.value = "ChatGPT подключён"; }
   } catch (e) {
     if (active) error.value = teamError(e);
   } finally {
@@ -101,6 +106,8 @@ async function check() {
     checking.value = false;
   }
 }
+function connect() { connecting.value = true; notice.value = ""; }
+function returned() { if (!document.hidden) { connecting.value = false; void load(); } }
 async function next() {
   notice.value = "";
   error.value = "";
@@ -152,21 +159,25 @@ onMounted(() => {
   timer = setInterval(() => {
     if (!document.hidden) void load();
   }, 15000);
+  window.addEventListener("focus", returned);
+  document.addEventListener("visibilitychange", returned);
 });
 onBeforeUnmount(() => {
   active = false;
   clearInterval(timer);
+  window.removeEventListener("focus", returned);
+  document.removeEventListener("visibilitychange", returned);
 });
 </script>
 <template>
   <section
     class="chat-mcp"
     :class="{ 'keyboard-navigation': keyboard }"
-    aria-label="MCP-коннектор"
+    aria-label="Подключение ChatGPT"
   >
     <p v-if="loading" role="status">Загружаем…</p>
     <TeamMcpSetup
-      v-else-if="!complete"
+      v-else-if="!complete && !pluginUrl && !error"
       :step="step"
       :mobile="mobile"
       :chat-url="chatUrl"
@@ -177,6 +188,8 @@ onBeforeUnmount(() => {
       @check="check"
     />
     <template v-else>
+      <a v-if="pluginUrl" class="mcp-primary mcp-install" :href="pluginUrl" target="_blank" rel="noopener noreferrer" @click="connect"><UiIcon name="external" />{{ connections.length ? 'Добавить подключение ChatGPT' : 'Подключить ChatGPT' }}</a>
+      <p v-if="connecting" role="status">Ожидаем подтверждения подключения в ChatGPT…</p>
       <h2>Подключения</h2>
       <div class="mcp-devices" role="list" aria-label="Устройства чата">
         <span
@@ -200,7 +213,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <p v-if="!connections.length">Нет подключений ChatGPT.</p>
-      <button type="button" class="mcp-primary" @click="restart">
+      <button v-if="!pluginUrl" type="button" class="mcp-primary" @click="restart">
         Добавить подключение
       </button>
       <label class="mcp-chat-link"
@@ -252,7 +265,7 @@ h2 {
   height: 16px;
   flex: none;
 }
-button {
+button, .mcp-install {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -267,6 +280,7 @@ button {
   font-size: 13px;
   cursor: pointer;
 }
+.mcp-install { box-sizing:border-box; width:100%; text-decoration:none; }
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -350,10 +364,11 @@ input {
   font-size: 12px;
 }
 input:focus,
-button:focus {
+button:focus,
+.mcp-install:focus {
   outline: none;
 }
-.keyboard-navigation :is(button, input):focus-visible {
+.keyboard-navigation :is(button, input, a):focus-visible {
   outline: 2px solid var(--codex-pane-focus);
   outline-offset: 2px;
 }
