@@ -92,7 +92,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
   <section ref="root" class="team-operations" :style="{'--operations-toolbar-height': toolbarHeight + 'px'}" aria-label="Операции рабочего чата">
     <header ref="toolbar" class="operations-toolbar">
       <div class="operation-search"><input v-model="filters.q" type="search" maxlength="300" placeholder="Поиск операций" aria-label="Поиск операций" /></div>
-      <button ref="walletButton" type="button" class="operation-wallet-button" :aria-expanded="walletsOpen" :aria-controls="walletsPanelId" @click="toggleWallets"><UiIcon name="wallet" /><span>Кошельки</span><UiIcon :name="walletsOpen ? 'chevron-up' : 'chevron-down'" /></button>
+      <button ref="walletButton" type="button" class="operation-wallet-button" aria-label="Кошельки" title="Кошельки" :aria-expanded="walletsOpen" :aria-controls="walletsPanelId" @click="toggleWallets"><UiIcon name="wallet" /><span>Кошельки</span><UiIcon :name="walletsOpen ? 'chevron-up' : 'chevron-down'" /></button>
       <span class="operation-count" aria-live="polite" :title="`Найдено ${total} из ${allTotal}; загружено ${rows.length}`">{{ total }}<template v-if="total !== allTotal"> / {{ allTotal }}</template></span>
       <button ref="filterButton" type="button" class="operation-tool" :class="{active:activeFilters}" aria-label="Фильтры операций" :aria-controls="filterPanelId" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><UiIcon name="filter" /><i v-if="activeFilters" aria-hidden="true" /></button>
       <button type="button" class="operation-tool" :aria-pressed="view === 'list'" aria-label="Список операций" @click="view = 'list'"><UiIcon name="list" /></button>
@@ -139,17 +139,17 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
   </section>
 </template>
 <style scoped>
-.team-operations { --operations-toolbar-height:46px;position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;font-size:13px; }
-.operations-toolbar { display:flex;align-items:center;flex:none;gap:4px;padding:6px max(8px,var(--safe-area-right,0px)) 6px max(8px,var(--safe-area-left,0px));border-bottom:1px solid var(--codex-pane-border); }
-.operation-search { position:relative;flex:1 1 0;min-width:0;height:34px;border-radius:5px;background:var(--codex-pane-surface);overflow:hidden; }
-.team-operations .operation-wallet-button { display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; min-height:40px; padding:6px 9px; margin:0; border:1px solid var(--codex-pane-border); border-radius:6px; background:var(--codex-pane-surface); color:var(--codex-pane-text); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; }
-.operation-wallet-button > .ui-icon { width:20px; height:20px; flex:none; }
+.team-operations { --operation-control-height:36px;--operations-toolbar-height:49px;position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;font-size:13px; }
+.operations-toolbar { display:flex;flex-wrap:nowrap;align-items:center;flex:none;gap:4px;min-width:0;padding:6px max(8px,var(--safe-area-right,0px)) 6px max(8px,var(--safe-area-left,0px));border-bottom:1px solid var(--codex-pane-border); }
+.operation-search { position:relative;flex:1 1 0;min-width:0;height:var(--operation-control-height);border-radius:5px;background:var(--codex-pane-surface);overflow:hidden; }
+.team-operations .operation-wallet-button { display:inline-flex; align-items:center; justify-content:center; gap:4px; flex:none; box-sizing:border-box; height:var(--operation-control-height); min-height:var(--operation-control-height); padding:0 8px; margin:0; border:1px solid var(--codex-pane-border); border-radius:5px; background:var(--codex-pane-surface); color:var(--codex-pane-text); font:inherit; font-size:13px; font-weight:400; line-height:18px; white-space:nowrap; cursor:pointer; }
+.operation-wallet-button > .ui-icon { width:18px; height:18px; flex:none; }
 .operation-wallet-button > .ui-icon:last-child { width:12px; height:12px; }
 .operation-wallet-button[aria-expanded=true] { color:var(--codex-pane-accent); border-color:var(--codex-pane-accent); }
 .operation-wallet-panel { display:flex; flex:0 1 auto; min-height:0; max-height:min(50%,380px); border-bottom:1px solid var(--codex-pane-border); overflow:hidden; }
 .operation-search > input { position:absolute;inset:0 auto auto 0;box-sizing:border-box;width:calc(100% / .8125);height:calc(100% / .8125);min-width:0;margin:0;padding:5px 8px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-text);font:inherit;font-size:16px;font-weight:400;line-height:22px;transform:scale(.8125);transform-origin:top left; }
-.operation-count { flex:none;padding:0 4px;color:var(--codex-pane-muted);font-size:11px; }
-.team-operations .operation-tool { display:grid;place-items:center;position:relative;box-sizing:border-box;width:34px;min-width:34px;height:34px;min-height:34px;flex:0 0 34px;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-muted);cursor:pointer; }
+.operation-count { display:inline-flex;align-items:center;flex:none;height:var(--operation-control-height);padding:0 4px;color:var(--codex-pane-muted);font-size:11px;white-space:nowrap; }
+.team-operations .operation-tool { display:grid;place-items:center;position:relative;box-sizing:border-box;width:var(--operation-control-height);min-width:var(--operation-control-height);height:var(--operation-control-height);min-height:var(--operation-control-height);flex:0 0 var(--operation-control-height);padding:4px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-muted);cursor:pointer; }
 .operation-tool[aria-pressed=true],.operation-tool.active { color:var(--codex-pane-accent);background:var(--codex-pane-surface); }
 .team-operations .operation-tool > .ui-icon { display:block;flex:none;width:18px;min-width:18px;height:18px;min-height:18px; }
 .operation-tool > i { position:absolute;top:5px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--codex-pane-accent); }
@@ -191,6 +191,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
 .team-operations :is(button,input,select):focus-visible { outline:2px solid var(--codex-pane-accent);outline-offset:-2px; }
 .team-operations :is(button,input,select):focus:not(:focus-visible) { outline:none;box-shadow:none; }
 @container(max-width:500px) { .team-operations .operation-line { grid-template-columns:62px 34px 76px minmax(0,1fr);gap:5px;padding-inline:5px;font-size:11px; }.operation-line time { font-size:10px; }.operation-line strong { font-size:11px; } }
-@container(max-width:420px) { .operations-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; }.operation-search { grid-column:1/3; }.operation-wallet-button { grid-column:3/5; }.operation-count { justify-self:start; }.team-operations .operation-wallet-button { min-height:44px; }.operations-toolbar > .operation-tool { justify-self:end; } }
-@media(pointer:coarse) { .team-operations { --operations-toolbar-height:52px; }.team-operations .operation-tool { width:36px;min-width:36px;flex-basis:36px;height:40px;min-height:40px; }.team-operations .operation-line { min-height:36px; }.operation-filters :is(select,input) { min-height:40px; } }
+@container(max-width:500px) { .operation-count { position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap; } }
+@container(max-width:360px) { .operations-toolbar { gap:3px; }.team-operations .operation-wallet-button { width:var(--operation-control-height);padding:0; }.operation-wallet-button > span,.operation-wallet-button > .ui-icon:last-child { display:none; } }
+@media(pointer:coarse) { .team-operations { --operation-control-height:44px;--operations-toolbar-height:57px; }.team-operations .operation-line { min-height:36px; }.operation-filters :is(select,input) { min-height:40px; } }
 </style>
