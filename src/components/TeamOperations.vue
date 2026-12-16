@@ -5,10 +5,12 @@ import { localDay } from '@/utils/teamTasks';
 import UiIcon from './UiIcon.vue';
 import TeamFinanceMessage from './TeamFinanceMessage.vue';
 import TeamFinanceDialog from './TeamFinanceDialog.vue';
+import TeamWalletBalances from './TeamWalletBalances.vue';
 const chat = useTeamChatStore();
 const filterPanelId = useId(), filterPanel = ref(null), filterButton = ref(null), allTotal = ref(0);
 const root = ref(null), filtersOpen = ref(false), view = ref('list'), rows = ref([]), total = ref(0), nextOffset = ref(null), loading = ref(false), error = ref(''), opened = ref(null);
 const createOpen = ref(false), createControls = ref(null), createButton = ref(null), createChoices = ref(null), createPanelId = useId();
+const walletsOpen = ref(false), walletsPanelId = useId(), walletsPanel = ref(null), walletButton = ref(null), toolbar = ref(null), toolbarHeight = ref(46);
 const facets = ref({ projects:[], people:[], accounts:[], categories:[], parties:[] });
 const defaults = () => ({ q:'', type:'', phase:'', person:'', projectId:'', accountId:'', categoryId:'', party:'', from:'', to:'' });
 const filters = reactive(defaults());
@@ -51,12 +53,15 @@ watch([scope,canReadAll],() => {
     for (const key of Object.keys(defaults())) if (typeof saved.filters?.[key] === 'string') filters[key] = saved.filters[key];
   } catch { /* Optional preferences. */ }
   if (!canReadAll.value) filters.person = '';
-  hydrating = false; rows.value = []; total.value = 0; allTotal.value = 0; nextOffset.value = null; opened.value = null; createOpen.value = false;
+  hydrating = false; rows.value = []; total.value = 0; allTotal.value = 0; nextOffset.value = null; opened.value = null; createOpen.value = false; walletsOpen.value = false;
   void load();
 },{immediate:true});
 watch(() => chat.state,() => { if (!loading.value && !opened.value) schedule(); });
 function openOperation(row) { opened.value = { messageId:row.messageId || undefined, operationId:row.operationId }; }
-function closeOperation() { opened.value = null; void load(); }
+function closeOperation() { opened.value = null; void load(); walletsPanel.value?.refresh(); }
+function toggleWallets() { walletsOpen.value = !walletsOpen.value; filtersOpen.value = false; createOpen.value = false; }
+function closeWallets() { walletsOpen.value = false; walletButton.value?.focus({preventScroll:true}); }
+function filterWallet(id) { filters.accountId = filters.accountId === id ? '' : id; }
 async function toggleCreate() {
   createOpen.value = !createOpen.value;
   if (createOpen.value) {
@@ -74,21 +79,26 @@ function outside(event) {
   if (!filterPanel.value?.contains(event.target) && !filterButton.value?.contains(event.target)) filtersOpen.value = false;
   if (!createControls.value?.contains(event.target)) createOpen.value = false;
 }
+let toolbarObserver;
 onMounted(() => {
   document.addEventListener('pointerdown',outside);
+  toolbarObserver = new ResizeObserver(() => { if (toolbar.value) toolbarHeight.value = toolbar.value.getBoundingClientRect().height; });
+  if (toolbar.value) toolbarObserver.observe(toolbar.value);
   clock = setInterval(() => { const value = localDay(); if (value !== currentDay) { currentDay = value; void load(); } },60000);
 });
-onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clearTimeout(timer); clearInterval(clock); document.removeEventListener('pointerdown',outside); });
+onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clearTimeout(timer); clearInterval(clock); toolbarObserver?.disconnect(); document.removeEventListener('pointerdown',outside); });
 </script>
 <template>
-  <section ref="root" class="team-operations" aria-label="Операции рабочего чата">
-    <header class="operations-toolbar">
+  <section ref="root" class="team-operations" :style="{'--operations-toolbar-height': toolbarHeight + 'px'}" aria-label="Операции рабочего чата">
+    <header ref="toolbar" class="operations-toolbar">
       <div class="operation-search"><input v-model="filters.q" type="search" maxlength="300" placeholder="Поиск операций" aria-label="Поиск операций" /></div>
+      <button ref="walletButton" type="button" class="operation-wallet-button" :aria-expanded="walletsOpen" :aria-controls="walletsPanelId" @click="toggleWallets"><UiIcon name="wallet" /><span>Кошельки</span><UiIcon :name="walletsOpen ? 'chevron-up' : 'chevron-down'" /></button>
       <span class="operation-count" aria-live="polite" :title="`Найдено ${total} из ${allTotal}; загружено ${rows.length}`">{{ total }}<template v-if="total !== allTotal"> / {{ allTotal }}</template></span>
       <button ref="filterButton" type="button" class="operation-tool" :class="{active:activeFilters}" aria-label="Фильтры операций" :aria-controls="filterPanelId" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen"><UiIcon name="filter" /><i v-if="activeFilters" aria-hidden="true" /></button>
       <button type="button" class="operation-tool" :aria-pressed="view === 'list'" aria-label="Список операций" @click="view = 'list'"><UiIcon name="list" /></button>
       <button type="button" class="operation-tool" :aria-pressed="view === 'tiles'" aria-label="Плитки операций" @click="view = 'tiles'"><UiIcon name="grid" /></button>
     </header>
+    <div v-if="walletsOpen" :id="walletsPanelId" class="operation-wallet-panel" @keydown.esc.stop.prevent="closeWallets"><TeamWalletBalances ref="walletsPanel" :selected-id="filters.accountId" @filter="filterWallet" /></div>
     <section v-if="filtersOpen" :id="filterPanelId" ref="filterPanel" class="operation-filters" aria-label="Фильтры операций" @keydown.esc.stop.prevent="closeFilters">
       <label>Вид<select v-model="filters.type" class="ui-select"><option value="">Все операции</option><option v-for="(label,key) in types" :key="key" :value="key">{{ label }}</option></select></label>
       <label>План / факт<select v-model="filters.phase" class="ui-select"><option value="">План и факт</option><option value="plan">План</option><option value="fact">Факт</option></select></label>
@@ -132,6 +142,11 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
 .team-operations { --operations-toolbar-height:46px;position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;font-size:13px; }
 .operations-toolbar { display:flex;align-items:center;flex:none;gap:4px;padding:6px max(8px,var(--safe-area-right,0px)) 6px max(8px,var(--safe-area-left,0px));border-bottom:1px solid var(--codex-pane-border); }
 .operation-search { position:relative;flex:1 1 0;min-width:0;height:34px;border-radius:5px;background:var(--codex-pane-surface);overflow:hidden; }
+.team-operations .operation-wallet-button { display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; min-height:40px; padding:6px 9px; margin:0; border:1px solid var(--codex-pane-border); border-radius:6px; background:var(--codex-pane-surface); color:var(--codex-pane-text); font:inherit; font-size:13px; white-space:nowrap; cursor:pointer; }
+.operation-wallet-button > .ui-icon { width:20px; height:20px; flex:none; }
+.operation-wallet-button > .ui-icon:last-child { width:12px; height:12px; }
+.operation-wallet-button[aria-expanded=true] { color:var(--codex-pane-accent); border-color:var(--codex-pane-accent); }
+.operation-wallet-panel { display:flex; flex:0 1 auto; min-height:0; max-height:min(50%,380px); border-bottom:1px solid var(--codex-pane-border); overflow:hidden; }
 .operation-search > input { position:absolute;inset:0 auto auto 0;box-sizing:border-box;width:calc(100% / .8125);height:calc(100% / .8125);min-width:0;margin:0;padding:5px 8px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-text);font:inherit;font-size:16px;font-weight:400;line-height:22px;transform:scale(.8125);transform-origin:top left; }
 .operation-count { flex:none;padding:0 4px;color:var(--codex-pane-muted);font-size:11px; }
 .team-operations .operation-tool { display:grid;place-items:center;position:relative;box-sizing:border-box;width:34px;min-width:34px;height:34px;min-height:34px;flex:0 0 34px;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--codex-pane-muted);cursor:pointer; }
@@ -176,5 +191,6 @@ onBeforeUnmount(() => { disposed = true; ++generation; controller?.abort(); clea
 .team-operations :is(button,input,select):focus-visible { outline:2px solid var(--codex-pane-accent);outline-offset:-2px; }
 .team-operations :is(button,input,select):focus:not(:focus-visible) { outline:none;box-shadow:none; }
 @container(max-width:500px) { .team-operations .operation-line { grid-template-columns:62px 34px 76px minmax(0,1fr);gap:5px;padding-inline:5px;font-size:11px; }.operation-line time { font-size:10px; }.operation-line strong { font-size:11px; } }
+@container(max-width:420px) { .operations-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; }.operation-search { grid-column:1/3; }.operation-wallet-button { grid-column:3/5; }.operation-count { justify-self:start; }.team-operations .operation-wallet-button { min-height:44px; }.operations-toolbar > .operation-tool { justify-self:end; } }
 @media(pointer:coarse) { .team-operations { --operations-toolbar-height:52px; }.team-operations .operation-tool { width:36px;min-width:36px;flex-basis:36px;height:40px;min-height:40px; }.team-operations .operation-line { min-height:36px; }.operation-filters :is(select,input) { min-height:40px; } }
 </style>

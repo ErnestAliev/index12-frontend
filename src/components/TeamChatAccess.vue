@@ -489,7 +489,7 @@ async function remove(member) {
             <UiIcon v-if="item.icon" :name="item.icon" />
             <span v-else class="access-onec">1С</span>
           </button>
-          <button v-if="!member.owner" type="button" class="access-right" :aria-label="`Счета: ${member.name}`" title="Счета" :disabled="pending.has(member._id)" @click="accountMemberId = member._id"><UiIcon name="settings" /></button>
+          <button v-if="!member.owner" type="button" class="access-right" :aria-label="`Кошельки: ${member.name}`" title="Кошельки" :disabled="pending.has(member._id)" @click="accountMemberId = member._id"><UiIcon name="settings" /></button>
         </div>
         <button
           v-if="!member.owner"
@@ -601,7 +601,7 @@ async function remove(member) {
             />
           </button>
         </div>
-        <button v-if="!accessMember.owner" type="button" class="access-menu-item" :disabled="pending.has(accessMember._id)" @click="accessAction(member => accountMemberId = member._id)"><UiIcon name="wallet" /><span>Счета</span><span class="access-menu-check">{{ accessMember.accountIds?.length || 0 }}</span></button>
+        <button v-if="!accessMember.owner" type="button" class="access-menu-item" :disabled="pending.has(accessMember._id)" @click="accessAction(member => accountMemberId = member._id)"><UiIcon name="wallet" /><span>Кошельки</span><span class="access-menu-check">{{ accessMember.accountIds?.length || 0 }}</span></button>
         <button v-if="!accessMember.owner" type="button" class="access-menu-item" :disabled="pending.has(accessMember._id)" @click="accessAction(member => projectMemberId = member._id)"><UiIcon name="folder" /><span>Проекты</span><span class="access-menu-check">{{ Array.isArray(accessMember.projectIds) ? accessMember.projectIds.length : 'Все' }}</span></button>
         <hr />
         <button
