@@ -4,6 +4,8 @@ import { useMainStore } from '@/stores/mainStore';
 import { useUiStore } from '@/stores/uiStore';
 import { formatNumber } from '@/utils/formatters.js';
 import DateRangePicker from './DateRangePicker.vue';
+import WalletWidgetIcon from './WalletWidgetIcon.vue';
+import WidgetBalanceFilterOptions from './WidgetBalanceFilterOptions.vue';
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -48,9 +50,9 @@ const isFilterActive = computed(() => {
 // --- ACCOUNT VISIBILITY MODE (open / hidden / all) ---
 const visibilityMode = computed(() => mainStore.accountVisibilityMode);
 const visibilityTitle = computed(() => {
-  if (visibilityMode.value === 'hidden') return 'Показывать только скрытые кошелька';
-  if (visibilityMode.value === 'all') return 'Показывать открытые и скрытые кошелька';
-  return 'Показывать только открытые кошелька';
+  if (visibilityMode.value === 'hidden') return 'Показывать только скрытые кошельки';
+  if (visibilityMode.value === 'all') return 'Показывать открытые и скрытые кошельки';
+  return 'Показывать только открытые кошельки';
 });
 const showOpenActive = computed(() => visibilityMode.value === 'all' || visibilityMode.value === 'open');
 const showHiddenActive = computed(() => visibilityMode.value === 'all' || visibilityMode.value === 'hidden');
@@ -392,40 +394,22 @@ const formatSignedMoney = (amount, sign) => {
             class="action-square-btn visibility-btn" 
             :class="{ active: showOpenActive }" 
             @click.stop="mainStore.toggleOpenVisibility()" 
-            :title="showOpenActive ? 'Отключить открытые кошелька' : 'Включить открытые кошелька'"
+            :title="showOpenActive ? 'Отключить открытые кошельки' : 'Включить открытые кошельки'"
         >
-            <svg v-if="openEyeIcon === 'eye'" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-            <svg v-else class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-              <line x1="1" y1="1" x2="23" y2="23"></line>
-            </svg>
+            <WalletWidgetIcon :name="openEyeIcon" class="icon-svg" />
         </button>
         <button 
             v-if="props.widgetKey === 'accounts' && (!mainStore.workspaceRole || mainStore.isWorkspaceOwner || mainStore.isWorkspaceAdmin)"
             class="action-square-btn visibility-btn" 
             :class="{ active: showHiddenActive }" 
             @click.stop="mainStore.toggleHiddenVisibility()" 
-            :title="showHiddenActive ? 'Отключить скрытые кошелька' : 'Включить скрытые кошелька'"
+            :title="showHiddenActive ? 'Отключить скрытые кошельки' : 'Включить скрытые кошельки'"
         >
-            <svg v-if="hiddenEyeIcon === 'eye'" class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-            <svg v-else class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-              <line x1="1" y1="1" x2="23" y2="23"></line>
-            </svg>
+            <WalletWidgetIcon :name="hiddenEyeIcon" class="icon-svg" />
         </button>
 
         <button class="action-square-btn" :class="{ active: isFilterActive }" ref="filterBtnRef" @click.stop="isFilterOpen = !isFilterOpen" title="Фильтр">
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-          </svg>
+          <WalletWidgetIcon name="filter" class="icon-svg" />
         </button>
         <!-- Forecast button: keep visible always -->
         <button 
@@ -434,31 +418,15 @@ const formatSignedMoney = (amount, sign) => {
             @click.stop="showFutureBalance = !showFutureBalance" 
             title="Прогноз"
         >
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+          <WalletWidgetIcon name="forecast" class="icon-svg" />
         </button>
 
       </div>
     </div>
 
     <Teleport to="body">
-      <div v-if="isFilterOpen" class="filter-dropdown-fixed" :style="filterPos" ref="filterDropdownRef" @click.stop>
-        <div class="filter-group">
-          <div class="filter-group-title">Сортировка</div>
-          <ul>
-            <li :class="{ active: sortMode === 'default' }" @click="setSortMode('default')"><span>По умолчанию</span></li>
-            <li :class="{ active: sortMode === 'desc' }" @click="setSortMode('desc')"><span>По убыванию</span></li>
-            <li :class="{ active: sortMode === 'asc' }" @click="setSortMode('asc')"><span>По возрастанию</span></li>
-          </ul>
-        </div>
-        <div class="filter-group">
-          <div class="filter-group-title">Фильтр</div>
-          <ul>
-            <li :class="{ active: filterMode === 'all' }" @click="setFilterMode('all')">Все</li>
-            <li :class="{ active: filterMode === 'nonZero' }" @click="setFilterMode('nonZero')">Скрыть 0</li>
-            <li :class="{ active: filterMode === 'positive' }" @click="setFilterMode('positive')">Только (+)</li>
-            <li :class="{ active: filterMode === 'negative' }" @click="setFilterMode('negative')">Только (-)</li>
-          </ul>
-        </div>
+      <div v-if="isFilterOpen" class="filter-dropdown-fixed" :style="filterPos" ref="filterDropdownRef" role="menu" aria-label="Фильтр и сортировка" @click.stop>
+        <WidgetBalanceFilterOptions :sort-mode="sortMode" :filter-mode="filterMode" @sort="setSortMode" @filter="setFilterMode" />
       </div>
     </Teleport>
 
