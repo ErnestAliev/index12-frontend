@@ -15,6 +15,7 @@ import { defaultTaskFilters } from "@/utils/teamTasks";
 import { dayLabel, fileDay, fileSize, fileDate, fileMime } from "@/utils/fileLibrary";
 import { useChatTransfer } from '@/composables/useChatTransfer';
 import { useTeamMedia } from '@/composables/useTeamMedia';
+import { saveDeviceFile } from '@/utils/deviceFiles';
 import TeamFileThumbnail from "./TeamFileThumbnail.vue";
 import TeamFileInspector from "./TeamFileInspector.vue";
 import TeamFileControls from "./TeamFileControls.vue";
@@ -59,6 +60,28 @@ const transfer = useChatTransfer('team-files');
 const codex = useCodexHandoff();
 function sendToCodex(file) { try { codex.file(file); } catch(e) { error.value = e.message; } }
 const { readFile } = useTeamMedia({ recordViews: false });
+const contextMenu = ref(null), deviceDownloadBusy = ref(false);
+let downloadRequest = 0;
+async function prepareMenuDownload(file, id) {
+  if (context.value?.downloadId === id) { context.value.downloadLoading = true; context.value.downloadError = ''; }
+  try {
+    const prepared = await readFile({ ...file, mimeType: fileMime(file) });
+    if (!disposed && context.value?.downloadId === id) context.value.downloadFile = prepared;
+  } catch (e) {
+    if (!disposed && context.value?.downloadId === id) context.value.downloadError = teamError(e);
+  } finally {
+    if (!disposed && context.value?.downloadId === id) context.value.downloadLoading = false;
+  }
+}
+async function downloadFromMenu() {
+  if (Date.now() < suppressUntil || deviceDownloadBusy.value || !context.value) return;
+  const current = context.value;
+  if (!current.downloadFile) { void prepareMenuDownload(current.file, current.downloadId); return; }
+  context.value = null; deviceDownloadBusy.value = true; error.value = '';
+  try { await saveDeviceFile(current.downloadFile); }
+  catch (e) { if (!disposed && e.name !== 'AbortError') error.value = teamError(e); }
+  finally { if (!disposed) deviceDownloadBusy.value = false; }
+}
 const root = ref(null),
   body = ref(null),
   scroller = ref(null),
@@ -552,13 +575,21 @@ function splitKeys(event) {
 let hold,
   press,
   suppressUntil = 0;
-function menu(file, x, y) {
+async function menu(file, x, y) {
   const frame = root.value.getBoundingClientRect();
+  const downloadId = ++downloadRequest;
   context.value = {
     file,
+    downloadId, downloadFile: null, downloadLoading: true, downloadError: '',
+    maxHeight: Math.max(0, frame.height - 16), maxWidth: Math.max(0, frame.width - 16),
     x: Math.max(8, Math.min(x - frame.left, frame.width - 228)),
     y: Math.max(8, Math.min(y - frame.top, frame.height - 360)),
   };
+  void prepareMenuDownload(file, downloadId);
+  await nextTick();
+  if (context.value?.downloadId !== downloadId || !contextMenu.value) return;
+  context.value.x = Math.max(8, Math.min(x - frame.left, frame.width - contextMenu.value.offsetWidth - 8));
+  context.value.y = Math.max(8, Math.min(y - frame.top, frame.height - contextMenu.value.offsetHeight - 8));
 }
 function holdStart(event, file) {
   clearTimeout(hold);
@@ -971,10 +1002,11 @@ onBeforeUnmount(() => {
       </template>
       <div
         v-if="context"
+        ref="contextMenu"
         class="file-context"
         role="menu"
         aria-label="Действия с файлом"
-        :style="{ left: context.x + 'px', top: context.y + 'px' }"
+        :style="{ left: context.x + 'px', top: context.y + 'px', maxHeight: context.maxHeight + 'px', maxWidth: context.maxWidth + 'px' }"
         @contextmenu.prevent
         @pointerdown.stop="suppressUntil = 0"
         @keydown="menuKeys"
@@ -986,6 +1018,7 @@ onBeforeUnmount(() => {
         >
           <UiIcon name="view" />Открыть
         </button>
+        <button type="button" role="menuitem" :disabled="context.downloadLoading || deviceDownloadBusy" :title="context.downloadError || 'Скачать файл'" @click="downloadFromMenu"><UiIcon name="download" />{{ context.downloadLoading ? 'Подготовка скачивания…' : context.downloadError ? 'Повторить скачивание' : 'Скачать' }}</button>
         <button
           type="button"
           role="menuitem"
@@ -1010,6 +1043,8 @@ onBeforeUnmount(() => {
             :style="{ opacity: context.file.tags.includes(tag.id) ? 1 : 0 }"
           />{{ tag.name }}
         </button>
+        <hr />
+        <button type="button" role="menuitem" class="file-delete" :disabled="!context.file.canEdit || saving" :title="context.file.canEdit ? 'Удалить из файлов' : 'Недостаточно прав на удаление файла'" @click="contextAction(() => removeFile(context.file))"><UiIcon name="trash" />Удалить</button>
       </div>
     </section>
   </Teleport>
@@ -1315,6 +1350,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
   border-radius: 8px;
   box-shadow: 0 6px 24px #0004;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .file-context button {
   display: flex;
@@ -1330,6 +1367,8 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--color-border);
   margin: 4px;
 }
+.file-context .file-delete { color:var(--color-danger,#ff3b30); }
+.file-context button:disabled { opacity:.5; cursor:default; }
 .team-file-library :is(button, input, select, textarea):focus {
   outline: none !important;
   box-shadow: none !important;
