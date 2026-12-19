@@ -44,7 +44,8 @@ try {
         return route.fulfill({ contentType: 'application/javascript', body: '' })
       }
       if (url.origin !== origin) return route.abort()
-      if (url.pathname.startsWith('/assets/')) return route.fulfill({ path: 'dist' + url.pathname })
+      if (url.pathname.startsWith('/assets/') || url.pathname.endsWith('.jpg'))
+        return route.fulfill({ path: 'dist' + decodeURIComponent(url.pathname) })
       return route.fulfill({ path: 'dist/index.html' })
     })
     await page.goto(origin + (mobile ? '/mobile' : '/') + campaign)
@@ -74,15 +75,15 @@ try {
           lines: Math.round(h.offsetHeight / parseFloat(getComputedStyle(h).lineHeight)),
           ctaBottom: Math.round(rect('.pitch .sign').bottom),
           aligned: !rect('.more').width || Math.abs(rect('.more').top - rect('.pitch .sign').top) < 12,
-          fits: [...document.querySelectorAll('a,button,summary,.payment,.balance,.forecast p')].every(
-            (el) => {
-              const r = el.getBoundingClientRect()
-              return (
-                !r.width ||
-                (r.left >= inset && r.right <= width - inset + 1 && el.scrollWidth <= el.clientWidth + 1)
-              )
-            },
-          ),
+          fits: [
+            ...document.querySelectorAll('a,button,summary,.receipt p,.decision,.wallet-head'),
+          ].every((el) => {
+            const r = el.getBoundingClientRect()
+            return (
+              !r.width ||
+              (r.left >= inset && r.right <= width - inset + 1 && el.scrollWidth <= el.clientWidth + 1)
+            )
+          }),
         }
       }, width)
       console.log(engine.name(), JSON.stringify(dims))
@@ -92,24 +93,42 @@ try {
     }
     await page.setViewportSize({ width: mobile ? 390 : 1440, height: 844 })
     const activate = (locator) => (mobile ? locator.tap() : locator.click())
-    const toggle = page.getByRole('switch')
-    await activate(toggle)
-    assert.match(await page.locator('.balance').innerText(), /20 мая/)
-    assert.match((await page.locator('.balance strong').textContent()).replace(/\s/g, ''), /-180000/)
-    await activate(page.locator('.plot button').nth(4))
-    assert.match(await page.locator('.payment').textContent(), /22 мая/)
-    await activate(toggle)
-    assert.match(await page.locator('.balance').innerText(), /21 мая/)
-    if (mobile)
+    const amount = () =>
+      page
+        .locator('.result')
+        .innerText()
+        .then((t) => t.replace(/\s/g, ''))
+    const wallets = page.locator('.wallet')
+    assert.match(await amount(), /Нехватит180000/)
+    await activate(wallets.nth(1))
+    assert.match(await amount(), /Останется70000/)
+    await activate(wallets.nth(2))
+    assert.match(await amount(), /Нехватит340000/)
+    await activate(wallets.first())
+    const later = page.getByRole('button', { name: '19 мая', exact: true })
+    await activate(later)
+    assert.match(await amount(), /Останется570000/)
+    const late = page.getByRole('switch')
+    await activate(late)
+    assert.match(await amount(), /Нехватит180000/)
+    await activate(late)
+    assert.match(await amount(), /Останется570000/)
+    if (mobile) {
       assert.equal(
-        await page.locator('.trace').evaluate((el) => getComputedStyle(el).animationName),
+        await page.locator('.receipt').evaluate((el) => getComputedStyle(el).animationName),
         'none',
       )
-    else {
-      await toggle.focus()
+    } else {
+      await wallets.nth(1).focus()
       await page.keyboard.press('Space')
-      assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+      assert.match(await amount(), /Останется70000/)
     }
+    await activate(page.getByRole('button', { name: 'Разобрать чат' }))
+    assert.match(await page.locator('.speech p').innerText(), /инженеру/)
+    await activate(page.getByRole('button', { name: 'Проверить покупку' }))
+    assert.match(await page.locator('.speech p').innerText(), /Kaspi/)
+    await page.locator('.author img').scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => document.querySelector('.author img').naturalWidth > 0)
     await activate(page.locator('summary').first())
     assert.ok(await page.locator('details p').first().isVisible())
     await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault()))
