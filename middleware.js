@@ -11,7 +11,8 @@ export default function middleware(request) {
   
   // Если пользователь на главной (/) и это мобильное устройство -> редирект на /mobile
   if (isMobile && url.pathname === '/') {
-    return Response.redirect(new URL('/mobile', request.url));
+    url.pathname = '/mobile';
+    return Response.redirect(url);
   }
   
   // (Опционально) Обратный редирект для десктопа можно раскомментировать при необходимости

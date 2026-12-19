@@ -21,12 +21,12 @@
   <meta name="theme-color" content="#1a1a1a" />
 
   <title>INDEX12</title>
-  <meta name="description" content="Система управления финансами и активами. Счета, компании, проекты, контрагенты.">
+  <meta name="description" content="Управляйте финансами бизнеса в INDEX12. Ведите счета и проекты, планируйте платежи и заранее проверяйте остаток денег на каждый день.">
 
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://index12.com/">
   <meta property="og:title" content="INDEX12">
-  <meta property="og:description" content="Система управления финансами и активами.">
+  <meta property="og:description" content="Платёжный календарь и прогноз остатков по дням. Узнайте, хватит ли денег на ближайшие платежи.">
 
   <meta property="og:image" content="https://index12.com/og-image.png">
 
@@ -34,7 +34,12 @@
 
 <body>
 
-  <div id="app"></div>
+  <div id="app">
+    <div role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#f7faf8;color:#00755c;font:800 22px system-ui;letter-spacing:-1px">
+      INDEX12
+      <noscript>Чтобы открыть INDEX12, включите JavaScript в браузере.</noscript>
+    </div>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 

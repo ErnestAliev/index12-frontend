@@ -1,24 +1,62 @@
-import './assets/main.css'
-
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
+import { pendingTeamDestination, restoreTeamClick } from './utils/teamDestination'
 
-import App from './App.vue'
-import router from './router'
-import { connectTeamDestinations, restoreTeamClick } from './utils/teamDestination'
-
-// Apply the saved theme before either desktop or mobile mounts.
-const savedTheme = localStorage.getItem('theme')
-document.documentElement.setAttribute('data-theme', savedTheme === 'light' ? 'light' : 'dark')
-
-const app = createApp(App)
+const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+const origin = (import.meta.env.VITE_API_BASE_URL || (local ? 'http://localhost:3000' : location.origin))
+  .replace(/\/+$/, '')
+  .replace(/\/api$/, '')
 
 async function boot() {
-  // Read before mounting: iOS can launch start_url without the notification query.
-  try { await restoreTeamClick({ preferLocation: true }) } catch { /* Storage must not block startup. */ }
-  app.use(createPinia())
-  connectTeamDestinations(router)
-  app.use(router)
-  app.mount('#app')
+  // Notifications must keep priority over the normal session check on iOS.
+  try {
+    await restoreTeamClick({ preferLocation: true })
+  } catch {
+    /* Optional storage */
+  }
+  if (location.pathname === '/login-failed') {
+    createApp((await import('./landing/LandingPage.vue')).default, {
+      login: origin + '/auth/google',
+      loginFailed: true,
+    }).mount('#app')
+    return
+  }
+  const home = ['/', '/mobile', '/mobile/'].includes(location.pathname)
+  let user
+  if (home && !pendingTeamDestination() && !new URLSearchParams(location.search).has('teamChat')) {
+    // Guests don't need the workspace bundle, sockets or private data requests.
+    const landing = import('./landing/LandingPage.vue')
+    let guest = false
+    const abort = new AbortController()
+    const timeout = setTimeout(() => abort.abort(), 6000)
+    try {
+      const response = await fetch(origin + '/api/auth/me', {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: abort.signal,
+      })
+      guest = response.status === 401
+      if (response.ok) user = await response.json()
+    } catch {
+      /* Keep the public page usable during API outages. */
+    } finally {
+      clearTimeout(timeout)
+    }
+
+    if (!user) {
+      createApp((await landing).default, {
+        login: origin + '/auth/google',
+        devLogin: local ? origin + '/auth/dev-login' : '',
+        measure: guest && ['index12.com', 'www.index12.com'].includes(location.hostname),
+      }).mount('#app')
+      return
+    }
+  }
+  // A blocked third-party @import would reject Vite's workspace CSS preload.
+  const font = document.createElement('link')
+  font.rel = 'stylesheet'
+  font.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap'
+  document.head.appendChild(font)
+  const { mountWorkspace } = await import('./workspace')
+  mountWorkspace(user)
 }
 void boot()
