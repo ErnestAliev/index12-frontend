@@ -1,81 +1,127 @@
+import Approval from './Approval.js'
 import {createApp,ref,h,nextTick} from 'vue'
 import FileTiles from './FileTiles.js'
 import Attachment from './Attachment.js'
 import Wallets from './TeamWalletBalances.js'
 import Icon from './UiIcon.js'
-import Menu from './CellContextMenu.js'
-import Day from './DayColumn.js'
-import Mobile from './MobileDayColumn.js'
-import Income from './IncomePopup.js'
-import Expense from './ExpensePopup.js'
-import Transfer from './TransferPopup.js'
-import {sample} from './state.js'
+import {months,agenda,ledger,receipt,appearance,invoice} from './more.js'
 const $=id=>document.getElementById(id)
 const lessonsData=[
-['Операции','Как внести доход, расход или перевод?','Нажмите на свободную ячейку нужного дня. Выберите тип операции, заполните форму и сохраните.','Арендатор перечислил деньги на счёт.','Оплатили ремонт ворот на складе.','Перевели деньги со счёта в кассу.'],
-['Рабочий чат','Как обсудить смету и сохранить счёт вместе с перепиской?','Смета в WhatsApp, уточнения в Telegram, а счёт пришёл на почту. В INDEX12 команда может обсудить работы и приложить счёт прямо к задаче по объекту.','Откройте задачу по ремонту ворот.','Уточните, включён ли монтаж.','Ответ и счёт сохранятся в обсуждении.'],
-['Файлы','Счёт нашли. Как вспомнить, за что платили?','Откройте «Файлы» и нажмите на значок чата под PDF. Вы увидите, кто прислал счёт и что вы согласовали. Значок папки рядом с вложением ведёт обратно.','В меню чата выберите «Файлы».','Нажмите значок чата под счётом.','Вернитесь к обсуждению и проверьте условия.'],
-['Контрагенты · 1С','Как получить реквизиты подрядчика?','Если у вас подключена 1С, свяжите контрагента в INDEX12 с записью из справочника. Реквизиты будут под рукой при подготовке следующего платежа.','Найдите подрядчика по названию.','Нажмите «Связать с 1С».','Проверьте запись и загрузите реквизиты.'],
-['Кошельки','Сколько денег останется после всех оплат?','Укажите остатки и ведите платежи в INDEX12. В разделе «Операции» можно сверить текущие суммы с прогнозом. Подключать банк не требуется.','Откройте «Операции» в меню чата.','Выберите «Кошельки».','Включите прогноз по будущим платежам.'],
-['INDEX12 и ChatGPT','Как узнать остатки, не открывая INDEX12?','Подключите INDEX12 к ChatGPT через MCP. Спросите об остатках по счетам, ближайших платежах или задачах сотрудников. Ответ зависит от ваших прав и внесённых данных.','Задайте вопрос в подключённом чате.','Укажите нужную дату.','Сравните остаток сегодня и прогноз.']]
+['Счёт покупателю · MCP','Выставляю счёт одной фразой','Указываю арендатора, сумму и период. Помощник находит реквизиты и по моему подтверждению создаёт счёт в 1С.'],
+['Рабочий чат','Удобная замена WhatsApp и Telegram','Раньше я собирал сообщения по разным чатам. Теперь здесь ставлю задачи, проверяю работу и согласую расходы. Каждый видит только то, к чему я дал доступ.'],
+['Файлы','От счёта до переписки — один клик','Раньше я искал счета на компьютере и Google Диске. Теперь нахожу файл по названию и сразу открываю задачу, где мы его обсуждали.'],
+['Редактор контрагентов','Два названия — один подрядчик','У меня он записан как «Ворота», в 1С — ТОО «Мастер». Связываю карточки один раз, и помощник знает, кому готовить платёжку.'],
+['Кошельки','Сколько останется на счетах к концу периода?','Сейчас на счёте 2,1 млн ₸. К 18 июня с учётом аренды и расходов останется 2,35 млн ₸. Сразу вижу, хватит ли на покупку.'],
+['Счёт поставщика · MCP','Счёт из WhatsApp превращаю в платёжку','Вставляю счёт в INDEX12. Прошу ChatGPT через MCP подготовить исходящее платёжное поручение в 1С. Саму 1С не открываю.'],
+['Графики','Вижу, когда остаток растёт, а когда падает','Добавляю месяцы назад и вперёд. На одном графике вижу прошлые платежи и прогноз по плану. Отчёт собирается сам.'],
+['Календарь задач','Не держу сроки в голове','После оформления счёта помощник ставит задачу запросить акт. Календарь напоминает о сроке. Утром спрашиваю голосом, что у меня на сегодня.'],
+['Журнал операций','Нужна таблица? Выгружаю её за нужные даты','Выбираю период и скачиваю операции в CSV. Файл открывается в Excel и Google Sheets.'],
+['Генератор квитанций','Деньги пришли — отправляю квитанцию','Выбираю поступление и скачиваю PDF для арендатора. Это подтверждение оплаты, не фискальный чек.'],
+['Оформление и кошельки','На каждом устройстве — своя тема','На ноутбуке выбираю светлую тему, на телефоне — тёмную. В редакторе кошельков вижу начальный и текущий остаток по каждому счёту.']]
 const el=(c,k)=>h('div',{class:c},k),ic=name=>h(Icon,{name}),txt=x=>h('span',x)
 const top=(...args)=>el('top12',args.map(v=>typeof v==='string'?txt(v):v)),line=(a,b)=>el('line12',[txt(a),h('strong',b)])
 const bubble=(k,own=false)=>el('team-message'+(own?' self':''),el('team-bubble',k))
 const bill={fileId:'bill',name:'Счёт № 18 · Ворота.pdf',type:'pdf',uploadedBy:{name:'Инженер'},projects:[{name:'Склад'}],createdAt:'2026-06-16',tags:[],sources:[{kind:'task'}]}
 const group={files:[bill,{...bill,fileId:'act',name:'Акт № 17 · Склад.pdf'}]}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-const types=['income','expense','transfer'],money=[3200000,-320000,150000],colors=['Аренда','Ремонт','Перевод']
-export function lessons({mobile,reset,stop,mq}){
-let timers=[],touched=false
-function halt(){timers.forEach(clearTimeout);timers=[]}
-function calendar(){
-halt();reset();touched=false
-timers.push(setTimeout(()=>$('play').click(),920),setTimeout(()=>$('play').click(),3400))
+
+export function lessons({mobile,reset,stop,mq,advance}){
+const films=[]
+let active=null,settle=0,manual=0,manualFilm=null
+function register(node,play,cancel){
+  const film={node,play,cancel}
+  films.push(film)
+  return film
 }
-$('reset').onclick=()=>{touched=true;halt();reset()}
-$('demo').addEventListener('pointerdown',()=>{touched=true;halt();stop()})
-const ready=e=>e.isIntersecting&&e.intersectionRect.height>=.65*Math.min(e.boundingClientRect.height,innerHeight)
-const thresholds=Array.from({length:21},(_,i)=>i/20)
-const io=new IntersectionObserver(([e])=>{if(ready(e)&&!touched&&!reduced.matches){calendar();touched=true}if(!e.isIntersecting&&timers.length){halt();stop();touched=false}},{threshold:thresholds})
-io.observe($('demoCalc'))
-mq.addEventListener('change',()=>{mobile.value=mq.matches;halt();reset()})
-lessonsData.forEach(([label,title,desc,...steps],index)=>{
-let host=document.createElement('section');host.className='w film';host.id=['operations','team','files','parties','balances','mcp'][index];$('films').append(host)
-const phase=ref(0),part=ref(0),input=ref(''),done=ref(false),paused=ref(false),running=ref(false),point=ref(null),progress=ref(0),seen=ref(false)
-let serial=0,visible=false
-function haltFilm(){serial++;paused.value=false;running.value=false;point.value=null}
-function clear(){haltFilm();phase.value=0;part.value=0;progress.value=0;done.value=false;input.value='';if(!index)sample.splice(0)}
-function go(p){haltFilm();phase.value=p;done.value=true}
+function focusFilm(){
+  if(document.hidden)return null
+  const vh=window.visualViewport?.height||innerHeight
+  let candidate=null,nearest=Infinity
+  for(const film of films){
+    const {top,bottom,height}=film.node.getBoundingClientRect()
+    const visible=Math.min(vh,bottom)-Math.max(0,top)
+    const distance=Math.abs((top+bottom-vh)/2)
+    if(height>0&&visible>=.86*Math.min(vh,height)&&distance<nearest){
+      candidate=film;nearest=distance
+    }
+  }
+  return candidate
+}
+function deactivate(){
+  active?.cancel()
+  active=null
+}
+function settleView(){
+  clearTimeout(settle)
+  const next=focusFilm()
+  if(active&&active!==next)deactivate()
+  if(manualFilm&&manualFilm!==next){clearTimeout(manual);manualFilm=null}
+  if(!next||active||reduced.matches||manualFilm)return
+  settle=setTimeout(()=>{
+    if(focusFilm()!==next||manualFilm||active||reduced.matches)return
+    active=next
+    active.play()
+  },380)
+}
+function interact(film){
+  clearTimeout(settle);clearTimeout(manual)
+  deactivate()
+  manualFilm=film
+  manual=setTimeout(()=>{manualFilm=null;settleView()},8500)
+}
+let clock=[]
+function halt(){clock.forEach(clearTimeout);clock=[];stop()}
+function calendar(){
+  halt();reset()
+  clock=[setTimeout(()=>advance(0),1550),setTimeout(()=>advance(1),5350),
+         setTimeout(()=>{if(active===cal)calendar()},10600)]
+}
+const cal=register($('demoCalc'),calendar,halt)
+$('real').addEventListener('pointerdown',e=>{if(e.target.closest('.hour-cell, .operation-chip, .op-chip'))interact(cal)})
+mq.addEventListener('change',()=>{deactivate();mobile.value=mq.matches;reset();nextTick(settleView)})
+lessonsData.forEach(([label,title,desc],index)=>{
+let host=document.createElement('section');host.className='w film';host.id=['invoice','team','files','parties','balances','mcp','graphs','agenda','journal','receipt','appearance'][index];$('films').append(host)
+const phase=ref(0),input=ref(''),point=ref(null)
+let serial=0,loop=0
+function haltFilm(){serial++;clearTimeout(loop);point.value=null}
+function clear(){haltFilm();phase.value=0;input.value=''}
+function go(p){interact(film);haltFilm();phase.value=p}
 const head=(name)=>top('Управляющий',el('headmode',[name,ic('chevron-down')]),ic('close'))
 function navigation(){return [head('Чат'),el('menu12',['Чат','Задачи','Операции','Файлы','Обновления','Доступы и роли'].map((s,i)=>el('navitem '+(s===(index===2?'Файлы':'Операции')?'aim12':''),[i===0?ic('check'):el('emptyicon'),s])))]}
 function task(p){
-return [top(ic('back'),ic('more')),el('tasktitle',[el('taskstate','Новая ✓'),el('taskowner','От: Управляющий　/　Кому: Инженер'),h('b','Склад · Ремонт ворот')]),el('thread',[bubble([h('small','Инженер'),el('','Подрядчик готов начать в четверг.')]),p>=2?bubble('Монтаж входит в 320 000 ₸?',true):null,p>=3?bubble([h('small','Инженер'),el('','Да, монтаж и материалы входят в сумму.'),h(Attachment,{m:{attachments:[bill]},onBack:()=>go(2)})]):null]),el('compose',[ic('attach'),txt(p===1?input.value||'Сообщение':'Сообщение'),ic('send')])]
+return [top(ic('back'),ic('more')),el('tasktitle',[el('taskstate','Новая ✓'),el('taskowner','От: Управляющий　/　Кому: Инженер'),h('b','Склад · Ремонт ворот')]),el('thread',[bubble([h('small','Инженер'),el('','Подрядчик готов начать в четверг.')]),p>=2?bubble('Монтаж входит в 2 400 000 ₸?',true):null,p>=3?bubble([h('small','Инженер'),el('','Да, монтаж и материалы входят в сумму.'),h(Attachment,{m:{attachments:[bill]},onBack:()=>go(2)})]):null]),el('compose',[ic('attach'),txt(p===1?input.value||'Сообщение':'Сообщение'),ic('send')])]
 }
 function scene(){
-let p=phase.value,t=part.value
-if(!index){
-if(p===2)return [h([Income,Expense,Transfer][t],{key:t,demo:types[t],progress:progress.value})]
-return [el('mini12',[15,16,17].map(d=>h(mobile.value?Mobile:Day,{key:d,date:new Date(2026,5,d),dateKey:'show'+d,columnCount:7}))),p===1?h(Menu,{class:'pick12'}):null]
-}
+let p=phase.value
+if(!index)return invoice(p,input.value)
+if(index>=6)return [months,agenda,ledger,receipt,appearance][index-6](p)
+if(index===1&&p>=3){const state=p===3?'pending':p===4?'approved':'rejected';return [top(ic('back'),'Ремонт ворот',ic('more')),el('thread',[bubble([h('small','Инженер'),'Да, монтаж и материалы входят в 2 400 000 ₸.',h(Attachment,{m:{attachments:[bill]},onBack:()=>{location.hash='files'}})]),h(Approval,{message:{approvalRequest:{state,recipients:[{actorId:'sample',name:'Управляющий',state}]}},onDecision:a=>go(a==='approve'?4:5)})])] }
 if(index===1)return !p?[head('Чат'),el('thread',[el('day12','16 июня'),el('tasktitle aim12',[h('b','Склад: Ремонт ворот'),el('','Инженер: Подрядчик готов начать в четверг.'),el('taskowner','От: Управляющий　/　Кому: Инженер')])]),el('compose',[ic('attach'),txt('Сообщение сотрудникам'),ic('send')])]:task(p)
 if(index===2){
 if(!p)return navigation()
 if(p===3)return task(3)
 return [head('Файлы'),el('fsearch',[txt(input.value?'1 / 2':'2'),el('query12',input.value||'Поиск файлов'),ic('attach'),ic('refresh')]),el('tools12',[txt('1С'),...['people','folder','people','file','filter','grid','list'].map(ic)]),el('day12','16 июня 2026 г.'),h(FileTiles,{group:input.value.length>=4?{files:[bill]}:group,selectedId:'',onJump:()=>go(3)})]
 }
-if(index===3)return [top(p<2?'Редактор контрагентов':'Карточка контрагента',ic('close')),p<2?el('vendorclip',[
-el('vendorgrid',[el('query12',input.value||'Название'),txt('Проект　⌄'),txt('Категория　⌄'),txt('ИИН/БИН'),txt('1С'),txt('Номер договора')]),
-...['ТОО «Мастер»',...(!input.value?['ТОО «Поставка»']:[])].map(name=>el('vendorgrid',[txt(name),txt('Проекты (1)'),txt('Категории (1)'),txt('Реквизиты'),el('sync12',[ic('refresh'),'Связать с 1С']),txt('Номер договора')]))]):p===2?el('form12',[line('Контрагенты 1С','1 запись'),el('query12','ТОО «Мастер»　⌄'),el('sync12','Связать и загрузить')]):el('form12',[line('Название','ТОО «Мастер»'),line('БИН','••••••••1234'),line('Счёт','KZ•• •••• 9070')])]
-if(index===4)return !p?navigation():[top('Операции',el('sync12',[ic('wallet'),'Кошельки',ic(p>1?'chevron-up':'chevron-down')])),p>1?h(Wallets,{key:'bal'}):null]
-return [top('INDEX12 · MCP',ic('chat')),el('thread',[p>=2?bubble('Сколько на счёте сейчас и сколько останется к 18 июня?',true):null,p===3?el('form12',[line('14 июня · сейчас','2 100 000 ₸'),line('18 июня · по плану','2 350 000 ₸')]):null]),el('compose',[txt(p<2?input.value||'Задайте вопрос':'Задайте вопрос'),ic('send')])]
+if(index===3){
+ return [top('Карточка контрагента',ic('close')),el('form12',[
+line('Название','Ворота'),
+p===0?el('sync12','Связать с 1С'):p<3?el('form12',[h('b','Контрагенты 1С'),el('query12',input.value||'Название или часть названия'),line('ТОО «Мастер»','⌄'),el('sync12','Связать и загрузить')]):el('form12',[el('bound12','1С · ТОО «Мастер»'),line('БИН','••••••••1234'),line('Счёт','KZ•• •••• 9070'),el('sync12','Загрузить из 1С')])])]
 }
-const render=()=>h('div',{class:'filmGrid'},[el('copy12',[el('kicker',label),h('h2',title),h('p',desc),h('ol',steps.map((s,i)=>h('li',{class:i===(index?Math.max(0,phase.value-1):part.value)?'current12':''},s))),h('button',{class:'link replay12',onClick:()=>running.value?(paused.value=!paused.value):play()},paused.value?'▶　Продолжить':running.value?'Ⅱ　Пауза':done.value?'↻　Повторить':'▶　Смотреть')]),el('screenBox',[h('div',{class:'scene12 lesson-screen '+(mobile.value?'phone12 ':'')+'film'+index},[h('div',{class:'panel12 team-pane '+(!index&&phase.value===2?'formMode':'')},scene()),point.value?h('i',{key:point.value.key,class:'pointer12',style:{left:point.value.x+'px',top:point.value.y+'px'}}):null]),el('caption12',index===5?'Пример ответа на учебных данных':index===2?'Значок папки рядом с PDF возвращает к файлам.':'Демонстрация · учебные данные')])])
+if(index===4)return !p?navigation():[top('Операции',el('sync12',[ic('wallet'),'Кошельки',ic(p>1?'chevron-up':'chevron-down')])),p>1?h(Wallets,{key:'bal'}):null]
+return [top('ChatGPT',txt('INDEX12 · MCP')),el('aiFlow',[
+el('invoice12',[el('stamp12','PDF'),el('',[h('b','Счёт № 18'),el('','Из INDEX12 · ТОО «Мастер»')])]),
+el('ask12',input.value||'Счёт добавлен в INDEX12'),
+p>=1?el('parsed12',[h('b','Склад · 2 400 000 ₸'),el('','ТОО «Мастер» · 17 июня'),p===1?el('confirm12','Подтверждаю создание документов'):null]):null,
+p>=2?el('receipt12',[line('INDEX12','Расход добавлен'),p>=3?line('1С','Исходящая платёжка готова'):null,p>=4?el('todo12',[h('b','Задача в INDEX12'),el('','Запросить акт и ЭСФ по счёту № 18')]):null]):null
+])]
+}
+const render=()=>h('div',{class:'filmGrid'},[el('copy12',[el('kicker',label),h('h2',title),h('p',desc),index===5?el('bankNote',[h('b','Дальше — только в банке.'),' Скачиваю платёжку и загружаю её в интернет-банк. Подписывает руководитель.']):null]),el('screenBox',[h('div',{class:'scene12 lesson-screen '+(mobile.value?'phone12 ':'')+'film'+index},[h('div',{class:'panel12 team-pane '},scene()),point.value?h('i',{key:point.value.key,class:'pointer12',style:{left:point.value.x+'px',top:point.value.y+'px'}}):null]),index===5?el('caption12','Пример диалога. Помощник не отправляет деньги.'):null])])
 createApp({render}).mount(host)
 let n=0
 async function play(){
-clear();seen.value=true;running.value=true
+clear()
 let id=serial
-const wait=async ms=>{while(ms>0||paused.value){let t=Math.min(ms||60,60);await new Promise(r=>setTimeout(r,t));if(id!==serial)throw 'cancel';if(!paused.value)ms-=t}}
+const wait=async ms=>{await new Promise(r=>setTimeout(r,ms));if(id!==serial)throw 'cancel'}
 async function aim(sel){
 await nextTick();let e=host.querySelector(sel),box=host.querySelector('.lesson-screen').getBoundingClientRect()
 if(!e)return
@@ -84,38 +130,41 @@ await wait(650);point.value=null
 }
 const type=async t=>{for(let ch of t){input.value+=ch;await wait(28)}}
 try{
-await wait(370)
+await wait(780)
 if(!index){
-for(let j=0;j<3;j++){
-part.value=j;phase.value=0;progress.value=0
-await aim('.mini12 [data-date-key="show16"][data-cell-index="'+j+'"]')
-phase.value=1;await wait(320);await aim('.btn-'+types[j]);phase.value=2;await wait(480)
-for(let t=1;t<=4;t++){progress.value=t;await wait(370)}
-await aim('.btn-submit');sample.push({_id:'ex'+j,key:'show16',cellIndex:j,amount:money[j],type:types[j],accountId:'a',categoryId:{name:colors[j]},fromAccountId:'a',toAccountId:'b',fromAccountName:'Счёт',toAccountName:'Касса'})
-phase.value=3;await wait(1100)
-}
+await type('Выставь ТОО «Арендатор» счёт за июнь на 3 200 000 ₸.');phase.value=1;await wait(1500);await aim('.confirm12');phase.value=2
+}else if(index>=6){
+const steps=[
+['.gPast','.gPast','.gNext','.gNext'],
+['.calendarMark','.calAlert','.dayVoice'],
+['.jDate','.jMenu','.jCsv'],
+['.rClient','.rPay','.rPdf'],
+['.themeNight','.themeDay']
+][index-6]
+for(const [i,selector] of steps.entries()){await aim(selector);phase.value=i+1;await wait(index===6?1150:1250)}
 }else if(index===1){
-await aim('.tasktitle');phase.value=1;await wait(300);await type('Монтаж входит в 320 000 ₸?');await aim('.compose svg:last-child');phase.value=2;await wait(850);phase.value=3
+await aim('.tasktitle');phase.value=1;await wait(300);await type('Монтаж входит в 2 400 000 ₸?');await aim('.compose svg:last-child');phase.value=2;await wait(850);phase.value=3;await wait(1600);await aim('.approval-actions button');phase.value=4
 }else if(index===2){
 await aim('.aim12');phase.value=1;await wait(550);await aim('.query12');await type('счёт');phase.value=2;await wait(440);await aim('.file-source-button');phase.value=3;await wait(1300);await aim('.team-attachment-library');phase.value=2;await wait(1100);await aim('.file-source-button');phase.value=3
 }else if(index===3){
-await aim('.query12');await type('Мастер');phase.value=1;await nextTick()
-const v=host.querySelector('.vendorclip'),btn=v.querySelector('.sync12')
-v.scrollTo({left:Math.max(0,btn.getBoundingClientRect().right-v.getBoundingClientRect().right+16),behavior:'smooth'})
-await wait(650);await aim('.sync12');phase.value=2;await wait(550);await aim('.sync12');phase.value=3
+await aim('.sync12');phase.value=1;await wait(600);await aim('.query12');await type('Мастер');phase.value=2;await wait(850);await aim('.sync12');phase.value=3
 }else if(index===4){
 await aim('.aim12');phase.value=1;await wait(640);await aim('.sync12');phase.value=2;await wait(680);await aim('[title="Прогноз"]');let b=host.querySelector('[title="Прогноз"]');if(b?.getAttribute('aria-pressed')==='false')b.click();phase.value=3
 }else{
-await type('Сколько на счёте сейчас');phase.value=1;await type(' и сколько останется к 18 июня?');await aim('.compose svg');phase.value=2;await wait(850);phase.value=3
+await type('Подготовь платёжку в 1С по счёту № 18. Напомни про акт.');phase.value=1;await wait(1400);await aim('.confirm12');phase.value=2;await wait(820);phase.value=3;await wait(850);phase.value=4
 }
-done.value=true;running.value=false
+loop=setTimeout(()=>{if(active===film&&serial===id)play()},3000)
 }catch(e){if(e!=='cancel')throw e}
 }
-const observer=new IntersectionObserver(([e])=>{
-visible=ready(e)
-if(visible&&!seen.value&&!reduced.matches)play()
-if(!e.isIntersecting&&running.value){haltFilm();seen.value=false}
-},{threshold:thresholds})
-observer.observe(host.querySelector('.lesson-screen'))
+const film=register(host.querySelector('.lesson-screen'),play,haltFilm)
 })
+for(const id of ['balances','graphs','team','files','mcp','parties','invoice','agenda','journal','receipt','appearance'])$('films').append($(id))
+window.addEventListener('scroll',settleView,{passive:true})
+window.addEventListener('resize',settleView)
+document.addEventListener('visibilitychange',settleView)
+window.addEventListener('pageshow',settleView)
+reduced.addEventListener('change',()=>{deactivate();settleView()})
+const sizes=new ResizeObserver(settleView)
+films.forEach(f=>sizes.observe(f.node))
+settleView()
 }

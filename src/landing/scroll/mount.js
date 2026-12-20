@@ -1,3 +1,4 @@
+import './approval.css'
 import page from './page.html?raw'
 import styles from './page.css?raw'
 import { measureLanding, measureLoginClick } from '../measurement'

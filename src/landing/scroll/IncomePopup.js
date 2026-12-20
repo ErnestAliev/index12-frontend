@@ -89,7 +89,7 @@ let mainStore={},permissions={isAdmin:{value:true}},canEdit=true,canDelete=false
 let mainButtonText='Добавить доход',buttonText=isTransfer?'Сохранить перевод':'Добавить расход'
 let option=label=>[{label,value:'v'}]
 let accountOptions=option('Расчётный счёт'),fromAccountOptions=accountOptions,toAccountOptions=option('Касса'),contractorOptions=option(inc?'ТОО «Арендатор»':'ТОО «Мастер»'),projectOptions=option('Склад'),categoryOptions=option(inc?'Аренда':isTransfer?'Перевод':'Ремонт')
-let amount=computed(()=>props.progress?(inc?'3 200 000':isTransfer?'150 000':'320 000')+' ₸':'')
+let amount=computed(()=>props.progress?(inc?'3 200 000':isTransfer?'150 000':'2 400 000')+' ₸':'')
 let selectedAccountId=computed(()=>props.progress>=2?'v':''),fromAccountId=selectedAccountId
 let selectedContractorValue=computed(()=>props.progress>=3?'v':''),toAccountId=selectedContractorValue
 let selectedProjectId=computed(()=>props.progress>=4?'v':''),selectedProjectIds=computed(()=>props.progress>=4?['v']:[]),selectedCategoryId=selectedProjectId,selectedCategoryIds=selectedProjectIds,categoryId=isTransfer?'v':''
