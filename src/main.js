@@ -24,7 +24,7 @@ async function boot() {
   let user
   if (home && !pendingTeamDestination() && !new URLSearchParams(location.search).has('teamChat')) {
     // Guests don't need the workspace bundle, sockets or private data requests.
-    const landing = import('./landing/LandingPage.vue')
+    const landing = import('./landing/scroll/mount.js')
     let guest = false
     const abort = new AbortController()
     const timeout = setTimeout(() => abort.abort(), 6000)
@@ -43,11 +43,11 @@ async function boot() {
     }
 
     if (!user) {
-      createApp((await landing).default, {
+      await (await landing).mountLanding({
         login: origin + '/auth/google',
         devLogin: local ? origin + '/auth/dev-login' : '',
         measure: guest && ['index12.com', 'www.index12.com'].includes(location.hostname),
-      }).mount('#app')
+      })
       return
     }
   }
