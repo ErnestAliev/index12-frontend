@@ -41,6 +41,19 @@ export function renderTeamEntry(html, token) {
 export function teamEntryPlugin() {
   return {
     name: "index12-team-entry",
+    // The API returns the chat metadata in the first HTML response. This small
+    // uncached module selects the same hashed bundle as the current website.
+    generateBundle(_options, bundle) {
+      const entry = Object.values(bundle).find(
+        (item) => item.type === "chunk" && item.isEntry && item.facadeModuleId?.endsWith("/index.html"),
+      );
+      if (!entry) this.error("Missing web entry for Chat");
+      this.emitFile({
+        type: "asset",
+        fileName: "team-start.js",
+        source: `import "/${entry.fileName}";`,
+      });
+    },
     transformIndexHtml: {
       order: "pre",
       handler(html, context) {

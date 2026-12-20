@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 export function appReleasePlugin() {
   let version =
-    process.env.VERCEL_GIT_COMMIT_SHA || process.env.INDEX12_RELEASE_VERSION;
+    process.env.RENDER_GIT_COMMIT || process.env.INDEX12_RELEASE_VERSION;
   if (!/^[a-f\d]{40}$/i.test(version || "")) {
     try {
       version = execFileSync("git", ["rev-parse", "HEAD"], {

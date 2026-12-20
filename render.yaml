@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: index12-frontend
+    runtime: static
+    branch: main
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22.x"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: VITE_API_BASE_URL
+        value: https://api.index12.com/api
+    routes:
+      - type: rewrite
+        source: /team-manifest/*
+        destination: https://api.index12.com/api/team-chat/manifest/*
+      - type: rewrite
+        source: /team/*
+        destination: https://api.index12.com/api/team-entry/*
+      - type: rewrite
+        source: "/*"
+        destination: /index.html
+    headers:
+      - path: "/"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/index.html"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/mobile"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/team-start.js"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/team-sw.js"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/calendar-sw.js"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/app-release.json"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/team-click-store.js"
+        name: Cache-Control
+        value: "no-cache, no-store, must-revalidate"
+      - path: "/team/*"
+        name: Cache-Control
+        value: "private, no-cache, no-store, must-revalidate"
+      - path: "/team-manifest/*"
+        name: Cache-Control
+        value: "private, no-cache, no-store, must-revalidate"

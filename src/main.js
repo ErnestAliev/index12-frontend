@@ -20,6 +20,9 @@ async function boot() {
     }).mount('#app')
     return
   }
+  if (location.pathname === '/' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+    history.replaceState(history.state, '', '/mobile' + location.search + location.hash)
+  }
   const home = ['/', '/mobile', '/mobile/'].includes(location.pathname)
   let user
   if (home && !pendingTeamDestination() && !new URLSearchParams(location.search).has('teamChat')) {
