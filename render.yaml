@@ -3,6 +3,8 @@ services:
     name: index12-frontend
     runtime: static
     branch: main
+    domains:
+      - www.index12.com
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: commit
