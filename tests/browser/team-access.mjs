@@ -290,16 +290,16 @@ try {
       if (compact) {
         await activate(rowMenu);
         const accountMenu = page.getByRole('dialog', { name: 'Доступы: Сотрудник', exact: true });
-        await activate(accountMenu.getByRole('button', { name: /^Счета/ }));
-      } else await activate(page.getByRole('button', { name: 'Счета: Сотрудник', exact: true }));
-      const accountDialog = page.getByRole('dialog', { name: 'Счета: Сотрудник', exact: true });
+        await activate(accountMenu.getByRole('button', { name: /^Кошельки/ }));
+      } else await activate(page.getByRole('button', { name: 'Кошельки: Сотрудник', exact: true }));
+      const accountDialog = page.getByRole('dialog', { name: 'Кошельки: Сотрудник', exact: true });
       await accountDialog.getByRole('checkbox', { name: 'Касса сотрудника', exact: true }).waitFor();
       await activate(accountDialog.getByRole('checkbox', { name: 'Касса сотрудника', exact: true }));
       await page.waitForFunction(() => searchChat.state.members.find(row => row.name === 'Сотрудник').accountIds?.length === 1);
       await activate(accountDialog.getByRole('checkbox', { name: 'BCC UU', exact: true }));
       await page.waitForFunction(() => searchChat.state.members.find(row => row.name === 'Сотрудник').accountIds?.length === 2);
       assert.deepEqual((await page.evaluate(() => accessWrites.at(-1))).body.accountIds, ['000000000000000000000001', '000000000000000000000002']);
-      await activate(accountDialog.getByRole('button', { name: 'Закрыть счета: сотрудник', exact: true }));
+      await activate(accountDialog.getByRole('button', { name: 'Закрыть кошельки: сотрудник', exact: true }));
       assert.deepEqual(errors, []);
       console.log(
         `PASS ${engine} ${theme} ${width}: role defaults, personal overrides, private areas locked and compact checkbox geometry`,

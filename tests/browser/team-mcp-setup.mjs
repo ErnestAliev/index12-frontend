@@ -61,10 +61,7 @@ try {
             );
         }, theme);
         const activate = (locator) => (touch ? locator.tap() : locator.click()),
-          root = page.getByRole("region", {
-            name: "MCP-коннектор",
-            exact: true,
-          });
+          root = page.getByRole("region", { name: "Подключение ChatGPT", exact: true });
         const heading = (name) =>
             root.getByRole("heading", { name, exact: true }),
           next = async () => {

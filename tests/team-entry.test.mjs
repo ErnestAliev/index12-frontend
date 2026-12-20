@@ -6,7 +6,6 @@ import {
   teamToken,
   teamEntryPlugin,
 } from "../server/teamEntry.js";
-import { createTeamEntryHandler } from "../api/team-entry.js";
 
 const token = "a".repeat(43);
 const shell = await readFile(new URL("../index.html", import.meta.url), "utf8");
@@ -53,37 +52,20 @@ test("development serves the same install metadata as the production entry funct
   assert.equal(transform(shell, { path: "/index.html" }), shell);
 });
 
-test("the deployed entry endpoint sends the built shell, never main registration as fallback", async () => {
-  const handler = createTeamEntryHandler(async () =>
-    shell.replace("/src/main.js", "/assets/index-fixture.js"),
-  );
-  const res = () => ({
-    headers: {},
-    statusCode: 200,
-    setHeader(key, value) {
-      this.headers[key] = value;
-    },
-    end(body) {
-      this.body = body;
-    },
-  });
-  const response = res();
-  await handler({ method: "GET", query: { token } }, response);
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.headers["Cache-Control"], "private, no-store");
-  assert.match(response.body, new RegExp(`href="/team-manifest/${token}"`));
-  assert.match(response.body, /src="\/assets\/.+\.js"/);
-  assert.doesNotMatch(response.body, /manifest\.webmanifest/);
-  const invalid = res();
-  await handler({ method: "GET", query: { token: [token, token] } }, invalid);
-  assert.equal(invalid.statusCode, 404);
-  const post = res();
-  await handler({ method: "POST", query: { token } }, post);
-  assert.equal(post.statusCode, 405);
-  const unavailable = res();
-  await createTeamEntryHandler(async () => {
-    throw Error("Unavailable build");
-  })({ method: "GET", query: { token } }, unavailable);
-  assert.equal(unavailable.statusCode, 503);
-  assert.doesNotMatch(unavailable.body, /INDEX12|\/index.html/);
+test("the Render chat entry loads the hashed Vite build and does not fall back to an older release", () => {
+  const emitted = [];
+  const ctx = {
+    emitFile(asset) { emitted.push(asset); },
+    error(message) { throw Error(message); },
+  };
+  const plugin = teamEntryPlugin();
+  assert.throws(() => plugin.generateBundle.call(ctx, {}, {}), /Missing web entry/);
+  const entry = {
+    type: "chunk", isEntry: true, facadeModuleId: "/project/index.html",
+    fileName: "assets/index-fixture.js",
+  };
+  plugin.generateBundle.call(ctx, {}, { [entry.fileName]: entry });
+  assert.deepEqual(emitted, [{
+    type: "asset", fileName: "team-start.js", source: 'import "/assets/index-fixture.js";',
+  }]);
 });
